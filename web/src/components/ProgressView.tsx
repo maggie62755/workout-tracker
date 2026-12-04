@@ -664,31 +664,38 @@ function EditLogModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-black/55 backdrop-blur-sm sm:items-center sm:p-4"
+      className="fixed inset-0 z-50 flex items-end justify-center bg-black/55 pt-[max(3.25rem,calc(env(safe-area-inset-top)+0.75rem))] backdrop-blur-sm sm:items-center sm:p-4"
       onClick={onClose}
     >
       <div
-        className="w-full max-w-md rounded-t-[28px] bg-app-surface p-5 shadow-2xl sm:rounded-[26px]"
+        className="flex max-h-full w-full max-w-md flex-col overflow-hidden rounded-t-[26px] bg-app-surface shadow-2xl sm:max-h-[88dvh] sm:rounded-[26px]"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="mb-4 flex items-center justify-between">
-          <div>
-            <div className="text-xs font-medium text-app-muted tabular-nums">
-              {log.date} · 第 {log.set_no} 組
+        <div className="shrink-0 border-b border-app-line px-5 pb-3 pt-2.5">
+          <div className="mx-auto mb-2 h-1 w-9 rounded-full bg-app-line-strong sm:hidden" />
+          <div className="flex items-center justify-between">
+            <div>
+              <div className="text-xs font-medium text-app-muted tabular-nums">
+                {log.date} · 第 {log.set_no} 組
+              </div>
+              <h3 className="text-lg font-bold text-app-ink">{log.exercise_name}</h3>
             </div>
-            <h3 className="text-lg font-bold text-app-ink">{log.exercise_name}</h3>
+            <button
+              type="button"
+              onClick={onClose}
+              className="t-btn flex h-10 w-10 items-center justify-center rounded-full bg-app-bg text-app-ink"
+              aria-label="關閉"
+            >
+              <X className="h-5 w-5" />
+            </button>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="t-btn flex h-9 w-9 items-center justify-center rounded-full bg-app-bg text-app-ink"
-            aria-label="關閉"
-          >
-            <X className="h-4 w-4" />
-          </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="space-y-4 safe-bottom">
+        <form
+          id="edit-log-form"
+          onSubmit={handleSubmit}
+          className="flex-1 space-y-4 overflow-y-auto px-5 py-4"
+        >
           {/* 訓練日期（點擊展開月曆） */}
           <div>
             <label className="mb-1.5 block text-xs font-semibold text-app-muted">
@@ -857,34 +864,35 @@ function EditLogModal({
             placeholder="備註（選填）"
             className="h-11 w-full rounded-panel bg-app-bg px-3.5 text-sm text-app-ink placeholder:text-app-muted outline-none focus:ring-2 focus:ring-app-accent/40"
           />
-
-          <div className="flex gap-2">
-            <button
-              type="button"
-              disabled={saving}
-              onClick={async () => {
-                setSaving(true);
-                try {
-                  await onDelete(log.log_id);
-                } finally {
-                  setSaving(false);
-                }
-              }}
-              className="t-btn flex h-12 items-center justify-center gap-1.5 rounded-full bg-app-danger-soft px-4 text-sm font-semibold text-app-danger"
-            >
-              <Trash2 className="h-4 w-4" />
-              刪除
-            </button>
-            <button
-              type="submit"
-              disabled={saving}
-              className="t-btn flex h-12 flex-1 items-center justify-center gap-1.5 rounded-full bg-app-accent text-sm font-bold text-app-accent-ink shadow-ios-sm disabled:opacity-60"
-            >
-              <Check className="h-4 w-4" strokeWidth={2.5} />
-              {saving ? '儲存中...' : '儲存修改'}
-            </button>
-          </div>
         </form>
+
+        <div className="safe-bottom flex shrink-0 gap-2 border-t border-app-line bg-app-surface px-5 pt-3">
+          <button
+            type="button"
+            disabled={saving}
+            onClick={async () => {
+              setSaving(true);
+              try {
+                await onDelete(log.log_id);
+              } finally {
+                setSaving(false);
+              }
+            }}
+            className="t-btn flex h-12 items-center justify-center gap-1.5 rounded-full bg-app-danger-soft px-4 text-sm font-semibold text-app-danger"
+          >
+            <Trash2 className="h-4 w-4" />
+            刪除
+          </button>
+          <button
+            type="submit"
+            form="edit-log-form"
+            disabled={saving}
+            className="t-btn flex h-12 flex-1 items-center justify-center gap-1.5 rounded-full bg-app-accent text-sm font-bold text-app-accent-ink shadow-ios-sm disabled:opacity-60"
+          >
+            <Check className="h-4 w-4" strokeWidth={2.5} />
+            {saving ? '儲存中...' : '儲存修改'}
+          </button>
+        </div>
       </div>
     </div>
   );
