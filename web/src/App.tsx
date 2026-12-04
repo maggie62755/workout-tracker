@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Camera,
   Cloud,
@@ -23,6 +23,12 @@ import {
   updateExercise,
   updateLog,
 } from './services/api';
+import {
+  getMergedOptions,
+  loadCustomOptions,
+  saveCustomOptions,
+  type CustomOptions,
+} from './services/customOptions';
 import { formatShortDate, getTodayStr } from './utils/date';
 import { useTheme } from './hooks/useTheme';
 import { WorkoutView } from './components/WorkoutView';
@@ -43,6 +49,9 @@ const TAB_TITLES: Record<TabId, string> = {
 export default function App() {
   const { themeMode, resolvedDark, setThemeMode, toggleLightDark } = useTheme();
   const [settings, setSettings] = useState<AppSettings>(() => loadSettings());
+  const [customOptions, setCustomOptions] = useState<CustomOptions>(() =>
+    loadCustomOptions()
+  );
   const [activeTab, setActiveTab] = useState<TabId>('workout');
   const [selectedDate, setSelectedDate] = useState<string>(() => getTodayStr());
 
@@ -85,6 +94,71 @@ export default function App() {
   useEffect(() => {
     loadData(settings);
   }, [loadData, settings]);
+
+  const { muscleGroups, equipmentTypes } = useMemo(
+    () => getMergedOptions(customOptions, exercises),
+    [customOptions, exercises]
+  );
+
+  const handleAddCustomMuscleGroup = useCallback(
+    (raw: string) => {
+      const val = raw.trim();
+      if (!val) return;
+      setCustomOptions((prev) => {
+        if (prev.muscleGroups.includes(val)) return prev;
+        const next = { ...prev, muscleGroups: [...prev.muscleGroups, val] };
+        saveCustomOptions(next);
+        return next;
+      });
+      showToast(`已新增部位「${val}」`);
+    },
+    [showToast]
+  );
+
+  const handleRemoveCustomMuscleGroup = useCallback(
+    (val: string) => {
+      setCustomOptions((prev) => {
+        const next = {
+          ...prev,
+          muscleGroups: prev.muscleGroups.filter((item) => item !== val),
+        };
+        saveCustomOptions(next);
+        return next;
+      });
+      showToast(`已移除自訂部位「${val}」`);
+    },
+    [showToast]
+  );
+
+  const handleAddCustomEquipment = useCallback(
+    (raw: string) => {
+      const val = raw.trim();
+      if (!val) return;
+      setCustomOptions((prev) => {
+        if (prev.equipmentTypes.includes(val)) return prev;
+        const next = { ...prev, equipmentTypes: [...prev.equipmentTypes, val] };
+        saveCustomOptions(next);
+        return next;
+      });
+      showToast(`已新增器材「${val}」`);
+    },
+    [showToast]
+  );
+
+  const handleRemoveCustomEquipment = useCallback(
+    (val: string) => {
+      setCustomOptions((prev) => {
+        const next = {
+          ...prev,
+          equipmentTypes: prev.equipmentTypes.filter((item) => item !== val),
+        };
+        saveCustomOptions(next);
+        return next;
+      });
+      showToast(`已移除自訂器材「${val}」`);
+    },
+    [showToast]
+  );
 
   const handleSaveSettings = async (next: AppSettings) => {
     saveSettings(next);
@@ -258,6 +332,8 @@ export default function App() {
           <WorkoutView
             exercises={exercises}
             logs={logs}
+            muscleGroups={muscleGroups}
+            equipmentTypes={equipmentTypes}
             selectedDate={selectedDate}
             settings={settings}
             onChangeDate={setSelectedDate}
@@ -272,6 +348,8 @@ export default function App() {
         {activeTab === 'library' && (
           <LibraryView
             exercises={exercises}
+            muscleGroups={muscleGroups}
+            equipmentTypes={equipmentTypes}
             settings={settings}
             onAddNew={() => {
               setEditingExercise(null);
@@ -302,6 +380,13 @@ export default function App() {
             onChangeTheme={setThemeMode}
             exercises={exercises}
             logs={logs}
+            muscleGroups={muscleGroups}
+            equipmentTypes={equipmentTypes}
+            customOptions={customOptions}
+            onAddMuscleGroup={handleAddCustomMuscleGroup}
+            onRemoveMuscleGroup={handleRemoveCustomMuscleGroup}
+            onAddEquipment={handleAddCustomEquipment}
+            onRemoveEquipment={handleRemoveCustomEquipment}
             onSaveSettings={handleSaveSettings}
             onReload={() => loadData(settings)}
           />
@@ -391,6 +476,10 @@ export default function App() {
       {showExerciseForm && (
         <ExerciseFormModal
           initial={editingExercise}
+          muscleGroups={muscleGroups}
+          equipmentTypes={equipmentTypes}
+          onAddMuscleGroup={handleAddCustomMuscleGroup}
+          onAddEquipment={handleAddCustomEquipment}
           settings={settings}
           onClose={() => {
             setShowExerciseForm(false);

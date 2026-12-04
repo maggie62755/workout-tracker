@@ -1,12 +1,16 @@
 import { useRef, useState } from 'react';
-import { Camera, ImagePlus, Trash2, X } from 'lucide-react';
+import { Camera, ImagePlus, Plus, Trash2, X } from 'lucide-react';
 import type { AppSettings, Exercise } from '../types';
-import { EQUIPMENT_TYPES, MUSCLE_GROUPS, WEIGHT_UNITS } from '../constants';
+import { WEIGHT_UNITS } from '../constants';
 import { compressImageToDataUrl } from '../utils/image';
 import { ExerciseImage } from './ExerciseImage';
 
 interface ExerciseFormModalProps {
   initial?: Exercise | null;
+  muscleGroups: string[];
+  equipmentTypes: string[];
+  onAddMuscleGroup: (name: string) => void;
+  onAddEquipment: (name: string) => void;
   settings: AppSettings;
   onClose: () => void;
   onSave: (input: {
@@ -23,14 +27,26 @@ interface ExerciseFormModalProps {
 
 export function ExerciseFormModal({
   initial,
+  muscleGroups,
+  equipmentTypes,
+  onAddMuscleGroup,
+  onAddEquipment,
   settings,
   onClose,
   onSave,
   onDelete,
 }: ExerciseFormModalProps) {
   const [name, setName] = useState(initial?.name || '');
-  const [muscleGroup, setMuscleGroup] = useState(initial?.muscle_group || '胸');
-  const [equipment, setEquipment] = useState(initial?.equipment || '固定式機械');
+  const [muscleGroup, setMuscleGroup] = useState(
+    initial?.muscle_group || muscleGroups[0] || '胸'
+  );
+  const [equipment, setEquipment] = useState(
+    initial?.equipment || equipmentTypes[0] || '固定式機械'
+  );
+  const [addingMuscle, setAddingMuscle] = useState(false);
+  const [newMuscleInput, setNewMuscleInput] = useState('');
+  const [addingEquipment, setAddingEquipment] = useState(false);
+  const [newEquipmentInput, setNewEquipmentInput] = useState('');
   const [defaultUnit, setDefaultUnit] = useState(initial?.default_unit || 'kg');
   const [customUnitMode, setCustomUnitMode] = useState(
     Boolean(initial?.default_unit && !WEIGHT_UNITS.includes(initial.default_unit))
@@ -213,13 +229,58 @@ export function ExerciseFormModal({
             />
           </div>
 
-          {/* 部位 */}
+          {/* 部位（可現場自訂新增） */}
           <div>
-            <label className="mb-1.5 block text-xs font-semibold text-app-muted">
-              身體部位
-            </label>
+            <div className="mb-1.5 flex items-center justify-between">
+              <label className="text-xs font-semibold text-app-muted">身體部位</label>
+              <button
+                type="button"
+                onClick={() => setAddingMuscle((v) => !v)}
+                className="text-xs font-semibold text-app-accent hover:underline"
+              >
+                {addingMuscle ? '取消' : '+ 新增部位'}
+              </button>
+            </div>
+            {addingMuscle && (
+              <div className="mb-2 flex gap-1.5">
+                <input
+                  type="text"
+                  value={newMuscleInput}
+                  onChange={(e) => setNewMuscleInput(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      const val = newMuscleInput.trim();
+                      if (val) {
+                        onAddMuscleGroup(val);
+                        setMuscleGroup(val);
+                        setNewMuscleInput('');
+                        setAddingMuscle(false);
+                      }
+                    }
+                  }}
+                  placeholder="例如：臀、二頭、小腿"
+                  className="h-9 flex-1 rounded-panel bg-app-bg px-3 text-xs text-app-ink placeholder:text-app-muted outline-none focus:ring-2 focus:ring-app-accent/40"
+                />
+                <button
+                  type="button"
+                  onClick={() => {
+                    const val = newMuscleInput.trim();
+                    if (!val) return;
+                    onAddMuscleGroup(val);
+                    setMuscleGroup(val);
+                    setNewMuscleInput('');
+                    setAddingMuscle(false);
+                  }}
+                  className="t-btn inline-flex h-9 items-center gap-1 rounded-full bg-app-accent px-3.5 text-xs font-semibold text-app-accent-ink"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  加入
+                </button>
+              </div>
+            )}
             <div className="flex flex-wrap gap-1.5">
-              {MUSCLE_GROUPS.map((group) => (
+              {muscleGroups.map((group) => (
                 <button
                   key={group}
                   type="button"
@@ -236,13 +297,58 @@ export function ExerciseFormModal({
             </div>
           </div>
 
-          {/* 器材分類 */}
+          {/* 器材分類（可現場自訂新增） */}
           <div>
-            <label className="mb-1.5 block text-xs font-semibold text-app-muted">
-              器材分類
-            </label>
+            <div className="mb-1.5 flex items-center justify-between">
+              <label className="text-xs font-semibold text-app-muted">器材分類</label>
+              <button
+                type="button"
+                onClick={() => setAddingEquipment((v) => !v)}
+                className="text-xs font-semibold text-app-accent hover:underline"
+              >
+                {addingEquipment ? '取消' : '+ 新增器材'}
+              </button>
+            </div>
+            {addingEquipment && (
+              <div className="mb-2 flex gap-1.5">
+                <input
+                  type="text"
+                  value={newEquipmentInput}
+                  onChange={(e) => setNewEquipmentInput(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      const val = newEquipmentInput.trim();
+                      if (val) {
+                        onAddEquipment(val);
+                        setEquipment(val);
+                        setNewEquipmentInput('');
+                        setAddingEquipment(false);
+                      }
+                    }
+                  }}
+                  placeholder="例如：彈力帶、皮拉提斯床、TRX"
+                  className="h-9 flex-1 rounded-panel bg-app-bg px-3 text-xs text-app-ink placeholder:text-app-muted outline-none focus:ring-2 focus:ring-app-accent/40"
+                />
+                <button
+                  type="button"
+                  onClick={() => {
+                    const val = newEquipmentInput.trim();
+                    if (!val) return;
+                    onAddEquipment(val);
+                    setEquipment(val);
+                    setNewEquipmentInput('');
+                    setAddingEquipment(false);
+                  }}
+                  className="t-btn inline-flex h-9 items-center gap-1 rounded-full bg-app-ink px-3.5 text-xs font-semibold text-app-bg"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  加入
+                </button>
+              </div>
+            )}
             <div className="flex flex-wrap gap-1.5">
-              {EQUIPMENT_TYPES.map((eq) => (
+              {equipmentTypes.map((eq) => (
                 <button
                   key={eq}
                   type="button"

@@ -6,14 +6,17 @@ import {
   Download,
   Monitor,
   Moon,
+  Plus,
   RefreshCw,
   RotateCcw,
   Shield,
   Smartphone,
   Sun,
+  X,
 } from 'lucide-react';
 import type { AppSettings, Exercise, WorkoutLog } from '../types';
 import type { ThemeMode } from '../hooks/useTheme';
+import type { CustomOptions } from '../services/customOptions';
 import { isCloudConfigured, pingCloud, resetLocalDemoData } from '../services/api';
 
 interface SettingsViewProps {
@@ -22,6 +25,13 @@ interface SettingsViewProps {
   onChangeTheme: (mode: ThemeMode) => void;
   exercises: Exercise[];
   logs: WorkoutLog[];
+  muscleGroups: string[];
+  equipmentTypes: string[];
+  customOptions: CustomOptions;
+  onAddMuscleGroup: (name: string) => void;
+  onRemoveMuscleGroup: (name: string) => void;
+  onAddEquipment: (name: string) => void;
+  onRemoveEquipment: (name: string) => void;
   onSaveSettings: (next: AppSettings) => Promise<void>;
   onReload: () => Promise<void>;
 }
@@ -32,6 +42,13 @@ export function SettingsView({
   onChangeTheme,
   exercises,
   logs,
+  muscleGroups,
+  equipmentTypes,
+  customOptions,
+  onAddMuscleGroup,
+  onRemoveMuscleGroup,
+  onAddEquipment,
+  onRemoveEquipment,
   onSaveSettings,
   onReload,
 }: SettingsViewProps) {
@@ -40,6 +57,8 @@ export function SettingsView({
   const [usePrivatePhotoProxy, setUsePrivatePhotoProxy] = useState(
     settings.usePrivatePhotoProxy
   );
+  const [newMuscle, setNewMuscle] = useState('');
+  const [newEquipment, setNewEquipment] = useState('');
   const [testing, setTesting] = useState(false);
   const [statusMsg, setStatusMsg] = useState<{ type: 'ok' | 'err'; text: string } | null>(
     null
@@ -134,6 +153,128 @@ export function SettingsView({
               </button>
             );
           })}
+        </div>
+      </section>
+
+      {/* 自訂部位與器材清單管理 */}
+      <section className="space-y-4 rounded-card bg-app-surface p-4 shadow-ios">
+        <div>
+          <h3 className="text-sm font-bold text-app-ink">自訂部位與器材分類</h3>
+          <p className="mt-0.5 text-xs text-app-muted">
+            新增的項目會立刻出現在快篩列與新增動作選單中
+          </p>
+        </div>
+
+        {/* 身體部位 */}
+        <div>
+          <div className="mb-2 text-xs font-semibold text-app-muted">身體部位</div>
+          <div className="flex flex-wrap gap-1.5">
+            {muscleGroups.map((g) => {
+              const isCustom = customOptions.muscleGroups.includes(g);
+              return (
+                <span
+                  key={g}
+                  className={`inline-flex h-8 items-center gap-1 rounded-full px-3 text-xs font-semibold ${
+                    isCustom
+                      ? 'bg-app-accent-soft text-app-accent'
+                      : 'bg-app-bg text-app-ink'
+                  }`}
+                >
+                  {g}
+                  {isCustom && (
+                    <button
+                      type="button"
+                      onClick={() => onRemoveMuscleGroup(g)}
+                      aria-label={`移除自訂部位 ${g}`}
+                      className="ml-0.5 rounded-full p-0.5 hover:bg-app-accent/15"
+                    >
+                      <X className="h-3 w-3" />
+                    </button>
+                  )}
+                </span>
+              );
+            })}
+          </div>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (!newMuscle.trim()) return;
+              onAddMuscleGroup(newMuscle);
+              setNewMuscle('');
+            }}
+            className="mt-2.5 flex gap-2"
+          >
+            <input
+              type="text"
+              value={newMuscle}
+              onChange={(e) => setNewMuscle(e.target.value)}
+              placeholder="新增部位（例如：臀、二頭、小腿）"
+              className="h-10 flex-1 rounded-panel bg-app-bg px-3 text-xs text-app-ink placeholder:text-app-muted outline-none focus:ring-2 focus:ring-app-accent/40"
+            />
+            <button
+              type="submit"
+              className="t-btn inline-flex h-10 shrink-0 items-center gap-1 rounded-full bg-app-accent px-4 text-xs font-semibold text-app-accent-ink"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              新增
+            </button>
+          </form>
+        </div>
+
+        {/* 器材分類 */}
+        <div className="border-t border-app-line pt-3.5">
+          <div className="mb-2 text-xs font-semibold text-app-muted">器材分類</div>
+          <div className="flex flex-wrap gap-1.5">
+            {equipmentTypes.map((eq) => {
+              const isCustom = customOptions.equipmentTypes.includes(eq);
+              return (
+                <span
+                  key={eq}
+                  className={`inline-flex h-8 items-center gap-1 rounded-full px-3 text-xs font-semibold ${
+                    isCustom
+                      ? 'bg-app-accent-soft text-app-accent'
+                      : 'bg-app-bg text-app-ink'
+                  }`}
+                >
+                  {eq}
+                  {isCustom && (
+                    <button
+                      type="button"
+                      onClick={() => onRemoveEquipment(eq)}
+                      aria-label={`移除自訂器材 ${eq}`}
+                      className="ml-0.5 rounded-full p-0.5 hover:bg-app-accent/15"
+                    >
+                      <X className="h-3 w-3" />
+                    </button>
+                  )}
+                </span>
+              );
+            })}
+          </div>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (!newEquipment.trim()) return;
+              onAddEquipment(newEquipment);
+              setNewEquipment('');
+            }}
+            className="mt-2.5 flex gap-2"
+          >
+            <input
+              type="text"
+              value={newEquipment}
+              onChange={(e) => setNewEquipment(e.target.value)}
+              placeholder="新增器材（例如：彈力帶、皮拉提斯床、TRX）"
+              className="h-10 flex-1 rounded-panel bg-app-bg px-3 text-xs text-app-ink placeholder:text-app-muted outline-none focus:ring-2 focus:ring-app-accent/40"
+            />
+            <button
+              type="submit"
+              className="t-btn inline-flex h-10 shrink-0 items-center gap-1 rounded-full bg-app-ink px-4 text-xs font-semibold text-app-bg"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              新增
+            </button>
+          </form>
         </div>
       </section>
 

@@ -8,12 +8,7 @@ import {
   Search,
 } from 'lucide-react';
 import type { AppSettings, Exercise, WorkoutLog } from '../types';
-import {
-  DAILY_RING_GOALS,
-  EQUIPMENT_TYPES,
-  formatWeight,
-  MUSCLE_GROUPS,
-} from '../constants';
+import { DAILY_RING_GOALS, formatWeight } from '../constants';
 import { formatFriendlyDate, getTodayStr, shiftDateStr } from '../utils/date';
 import { ExerciseImage } from './ExerciseImage';
 import { CalendarPopover } from './CalendarPopover';
@@ -21,6 +16,8 @@ import { CalendarPopover } from './CalendarPopover';
 interface WorkoutViewProps {
   exercises: Exercise[];
   logs: WorkoutLog[];
+  muscleGroups: string[];
+  equipmentTypes: string[];
   selectedDate: string;
   settings: AppSettings;
   onChangeDate: (date: string) => void;
@@ -31,6 +28,8 @@ interface WorkoutViewProps {
 export function WorkoutView({
   exercises,
   logs,
+  muscleGroups,
+  equipmentTypes,
   selectedDate,
   settings,
   onChangeDate,
@@ -197,7 +196,7 @@ export function WorkoutView({
         </div>
 
         <div className="no-scrollbar flex gap-2 overflow-x-auto pb-0.5">
-          {['全部', ...MUSCLE_GROUPS].map((group) => {
+          {['全部', ...muscleGroups].map((group) => {
             const active = selectedGroup === group;
             return (
               <button
@@ -217,7 +216,7 @@ export function WorkoutView({
         </div>
 
         <div className="no-scrollbar flex gap-2 overflow-x-auto pb-0.5">
-          {['全部器材', ...EQUIPMENT_TYPES].map((eq) => {
+          {['全部器材', ...equipmentTypes].map((eq) => {
             const active = selectedEquipment === eq;
             return (
               <button

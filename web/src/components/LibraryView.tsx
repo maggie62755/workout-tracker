@@ -1,11 +1,12 @@
 import { useMemo, useState } from 'react';
 import { Pencil, Plus, Search } from 'lucide-react';
 import type { AppSettings, Exercise } from '../types';
-import { EQUIPMENT_TYPES, MUSCLE_GROUPS } from '../constants';
 import { ExerciseImage } from './ExerciseImage';
 
 interface LibraryViewProps {
   exercises: Exercise[];
+  muscleGroups: string[];
+  equipmentTypes: string[];
   settings: AppSettings;
   onAddNew: () => void;
   onEdit: (exercise: Exercise) => void;
@@ -13,6 +14,8 @@ interface LibraryViewProps {
 
 export function LibraryView({
   exercises,
+  muscleGroups,
+  equipmentTypes,
   settings,
   onAddNew,
   onEdit,
@@ -69,7 +72,7 @@ export function LibraryView({
         </div>
 
         <div className="no-scrollbar flex gap-2 overflow-x-auto pb-0.5">
-          {['全部', ...MUSCLE_GROUPS].map((group) => (
+          {['全部', ...muscleGroups].map((group) => (
             <button
               key={group}
               type="button"
@@ -86,7 +89,7 @@ export function LibraryView({
         </div>
 
         <div className="no-scrollbar flex gap-2 overflow-x-auto pb-0.5">
-          {['全部器材', ...EQUIPMENT_TYPES].map((eq) => (
+          {['全部器材', ...equipmentTypes].map((eq) => (
             <button
               key={eq}
               type="button"
