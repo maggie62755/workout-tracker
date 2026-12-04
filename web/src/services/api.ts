@@ -1,10 +1,16 @@
 import type { AppSettings, Exercise, WorkoutLog } from '../types';
 import { getTodayStr, shiftDateStr } from '../utils/date';
 import { createDemoEquipmentSvg } from '../utils/image';
+import {
+  idbReadAll,
+  idbWriteAll,
+  idbWriteExercises,
+  idbWriteLogs,
+} from './localDb';
 
 const SETTINGS_STORAGE_KEY = 'wt_settings_v1';
-const LOCAL_EXERCISES_KEY = 'wt_local_exercises_v1';
-const LOCAL_LOGS_KEY = 'wt_local_logs_v1';
+const LEGACY_LOCAL_EXERCISES_KEY = 'wt_local_exercises_v1';
+const LEGACY_LOCAL_LOGS_KEY = 'wt_local_logs_v1';
 
 export function loadSettings(): AppSettings {
   try {
@@ -35,11 +41,72 @@ export function isCloudConfigured(settings: AppSettings): boolean {
   return Boolean(settings.apiUrl.trim() && settings.apiKey.trim());
 }
 
+/**
+ * 編碼／解碼「一鍵連線專屬連結」用的設定物件（#setup=...）
+ */
+export function encodeSetupPayload(settings: AppSettings): string {
+  const json = JSON.stringify({
+    u: settings.apiUrl.trim(),
+    k: settings.apiKey.trim(),
+    p: settings.usePrivatePhotoProxy ? 1 : 0,
+  });
+  const bytes = new TextEncoder().encode(json);
+  let binary = '';
+  bytes.forEach((b) => {
+    binary += String.fromCharCode(b);
+  });
+  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+export function decodeSetupPayload(encoded: string): AppSettings | null {
+  try {
+    const padded = encoded.replace(/-/g, '+').replace(/_/g, '/');
+    const padLen = (4 - (padded.length % 4)) % 4;
+    const binary = atob(padded + '='.repeat(padLen));
+    const bytes = Uint8Array.from(binary, (c) => c.charCodeAt(0));
+    const json = new TextDecoder().decode(bytes);
+    const parsed = JSON.parse(json);
+    const apiUrl = String(parsed.u || parsed.apiUrl || '').trim();
+    const apiKey = String(parsed.k || parsed.apiKey || '').trim();
+    if (!apiUrl || !apiKey) return null;
+    return {
+      apiUrl,
+      apiKey,
+      usePrivatePhotoProxy: parsed.p !== undefined ? Boolean(parsed.p) : true,
+    };
+  } catch {
+    return null;
+  }
+}
+
 /* ============================================================================
- * 本機示範資料（還沒設定 Google Apps Script 時也能立刻完整體驗）
+ * 本機資料庫（IndexedDB，支援數百張器材照片；自動搬移舊版 localStorage 資料）
  * ==========================================================================*/
 
-function seedLocalDemoData(): { exercises: Exercise[]; logs: WorkoutLog[] } {
+function normalizeExercises(rawList: Partial<Exercise>[]): Exercise[] {
+  return rawList.map((ex) => {
+    const id = String(ex.exercise_id || `local_ex_${Date.now()}`);
+    const isLegacyDemoSvg =
+      id.startsWith('demo_ex_') &&
+      String(ex.photo_url || '').startsWith('data:image/svg+xml');
+    return {
+      exercise_id: id,
+      name: String(ex.name || '').trim(),
+      muscle_group: String(ex.muscle_group || '其他').trim(),
+      equipment: String(ex.equipment || '固定式機械').trim(),
+      default_unit: String(ex.default_unit || 'kg').trim(),
+      photo_file_id: String(ex.photo_file_id || ''),
+      photo_url: isLegacyDemoSvg
+        ? createDemoEquipmentSvg(String(ex.name || ''), String(ex.muscle_group || ''))
+        : String(ex.photo_url || ''),
+      notes: String(ex.notes || ''),
+      created_at: String(ex.created_at || new Date().toISOString()),
+      active: ex.active !== false,
+    };
+  });
+}
+
+function buildDemoSeed(): { exercises: Exercise[]; logs: WorkoutLog[] } {
   const today = getTodayStr();
   const d1 = shiftDateStr(today, -6);
   const d2 = shiftDateStr(today, -3);
@@ -162,7 +229,7 @@ function seedLocalDemoData(): { exercises: Exercise[]; logs: WorkoutLog[] } {
       date: d3,
       timestamp: `${d3}T18:30:00`,
       exercise_id: 'demo_ex_3',
-      exercise_name: '斜板腿推機',
+      exercise_name: '史密斯深蹲',
       set_no: 1,
       weight: 60,
       unit: 'kg',
@@ -183,52 +250,41 @@ function seedLocalDemoData(): { exercises: Exercise[]; logs: WorkoutLog[] } {
     },
   ];
 
-  localStorage.setItem(LOCAL_EXERCISES_KEY, JSON.stringify(exercises));
-  localStorage.setItem(LOCAL_LOGS_KEY, JSON.stringify(logs));
   return { exercises, logs };
 }
 
-function getLocalData(): { exercises: Exercise[]; logs: WorkoutLog[] } {
-  const rawEx = localStorage.getItem(LOCAL_EXERCISES_KEY);
-  const rawLogs = localStorage.getItem(LOCAL_LOGS_KEY);
-  if (!rawEx || !rawLogs) {
-    return seedLocalDemoData();
-  }
+async function getLocalData(): Promise<{ exercises: Exercise[]; logs: WorkoutLog[] }> {
   try {
-    const parsedExercises = (JSON.parse(rawEx) as Partial<Exercise>[]).map((ex) => {
-      const id = ex.exercise_id || '';
-      const isLegacyDemoSvg =
-        id.startsWith('demo_ex_') && String(ex.photo_url || '').startsWith('data:image/svg+xml');
+    const stored = await idbReadAll();
+    if (stored.initialized) {
       return {
-        exercise_id: id,
-        name: ex.name || '',
-        muscle_group: ex.muscle_group || '其他',
-        equipment: ex.equipment || '固定式機械',
-        default_unit: ex.default_unit || 'kg',
-        photo_file_id: ex.photo_file_id || '',
-        photo_url: isLegacyDemoSvg
-          ? createDemoEquipmentSvg(ex.name || '', ex.muscle_group || '')
-          : ex.photo_url || '',
-        notes: ex.notes || '',
-        created_at: ex.created_at || '',
-        active: ex.active !== false,
+        exercises: normalizeExercises(stored.exercises),
+        logs: stored.logs,
       };
-    });
-    return {
-      exercises: parsedExercises,
-      logs: JSON.parse(rawLogs) as WorkoutLog[],
-    };
+    }
+
+    // 首次開啟 IndexedDB：若舊版 localStorage 有資料，自動無痛遷移過來
+    const legacyExRaw = localStorage.getItem(LEGACY_LOCAL_EXERCISES_KEY);
+    const legacyLogsRaw = localStorage.getItem(LEGACY_LOCAL_LOGS_KEY);
+    if (legacyExRaw || legacyLogsRaw) {
+      const migratedEx = legacyExRaw
+        ? normalizeExercises(JSON.parse(legacyExRaw) as Partial<Exercise>[])
+        : [];
+      const migratedLogs = legacyLogsRaw ? (JSON.parse(legacyLogsRaw) as WorkoutLog[]) : [];
+      await idbWriteAll(migratedEx, migratedLogs);
+      localStorage.removeItem(LEGACY_LOCAL_EXERCISES_KEY);
+      localStorage.removeItem(LEGACY_LOCAL_LOGS_KEY);
+      return { exercises: migratedEx, logs: migratedLogs };
+    }
+
+    // 全新使用者：先塞入 4 筆示範資料方便上手
+    const seed = buildDemoSeed();
+    await idbWriteAll(seed.exercises, seed.logs);
+    return seed;
   } catch {
-    return seedLocalDemoData();
+    // 萬一極少數私密瀏覽模式禁用 IndexedDB，降級回示範資料
+    return buildDemoSeed();
   }
-}
-
-function saveLocalExercises(exercises: Exercise[]) {
-  localStorage.setItem(LOCAL_EXERCISES_KEY, JSON.stringify(exercises));
-}
-
-function saveLocalLogs(logs: WorkoutLog[]) {
-  localStorage.setItem(LOCAL_LOGS_KEY, JSON.stringify(logs));
 }
 
 /* ============================================================================
@@ -257,7 +313,6 @@ async function gasGet<T>(settings: AppSettings, params: Record<string, string>):
 }
 
 async function gasPost<T>(settings: AppSettings, payload: Record<string, unknown>): Promise<T> {
-  // 使用 text/plain;charset=utf-8 避開瀏覽器 CORS preflight，Apps Script 仍可用 JSON.parse 讀取
   const res = await fetch(settings.apiUrl.trim(), {
     method: 'POST',
     redirect: 'follow',
@@ -280,7 +335,7 @@ async function gasPost<T>(settings: AppSettings, payload: Record<string, unknown
 }
 
 /* ============================================================================
- * 對外統一 API（依設定自動切換 雲端 Google Sheets / 本機示範模式）
+ * 對外統一 API（自動切換 雲端 Google Sheets / 本機 IndexedDB 模式）
  * ==========================================================================*/
 
 export async function pingCloud(settings: AppSettings): Promise<{
@@ -297,7 +352,7 @@ export async function fetchBootstrap(settings: AppSettings): Promise<{
   mode: 'cloud' | 'local';
 }> {
   if (!isCloudConfigured(settings)) {
-    const local = getLocalData();
+    const local = await getLocalData();
     return { ...local, mode: 'local' };
   }
   const res = await gasGet<{ exercises: Exercise[]; logs: WorkoutLog[] }>(settings, {
@@ -322,7 +377,7 @@ export async function createExercise(
   }
 ): Promise<Exercise> {
   if (!isCloudConfigured(settings)) {
-    const { exercises } = getLocalData();
+    const { exercises } = await getLocalData();
     const newEx: Exercise = {
       exercise_id: `local_ex_${Date.now()}`,
       name: input.name.trim(),
@@ -335,7 +390,7 @@ export async function createExercise(
       created_at: new Date().toISOString(),
       active: true,
     };
-    saveLocalExercises([newEx, ...exercises]);
+    await idbWriteExercises([newEx, ...exercises]);
     return newEx;
   }
 
@@ -359,7 +414,7 @@ export async function updateExercise(
   }
 ): Promise<Exercise> {
   if (!isCloudConfigured(settings)) {
-    const { exercises } = getLocalData();
+    const { exercises } = await getLocalData();
     const updated = exercises.map((ex) => {
       if (ex.exercise_id !== input.exercise_id) return ex;
       return {
@@ -372,7 +427,7 @@ export async function updateExercise(
         photo_url: input.photo_base64 ? input.photo_base64 : ex.photo_url,
       };
     });
-    saveLocalExercises(updated);
+    await idbWriteExercises(updated);
     const found = updated.find((e) => e.exercise_id === input.exercise_id);
     if (!found) throw new Error('找不到該動作');
     return found;
@@ -387,8 +442,8 @@ export async function updateExercise(
 
 export async function removeExercise(settings: AppSettings, exerciseId: string): Promise<void> {
   if (!isCloudConfigured(settings)) {
-    const { exercises } = getLocalData();
-    saveLocalExercises(exercises.filter((e) => e.exercise_id !== exerciseId));
+    const { exercises } = await getLocalData();
+    await idbWriteExercises(exercises.filter((e) => e.exercise_id !== exerciseId));
     return;
   }
   await gasPost(settings, { action: 'deleteExercise', exercise_id: exerciseId });
@@ -408,7 +463,7 @@ export async function createLog(
   }
 ): Promise<WorkoutLog> {
   if (!isCloudConfigured(settings)) {
-    const { logs } = getLocalData();
+    const { logs } = await getLocalData();
     const sameDayCount = logs.filter(
       (l) => l.date === input.date && l.exercise_id === input.exercise_id
     ).length;
@@ -424,7 +479,7 @@ export async function createLog(
       reps: input.reps,
       notes: input.notes.trim(),
     };
-    saveLocalLogs([newLog, ...logs]);
+    await idbWriteLogs([newLog, ...logs]);
     return newLog;
   }
 
@@ -447,7 +502,7 @@ export async function updateLog(
   }
 ): Promise<WorkoutLog> {
   if (!isCloudConfigured(settings)) {
-    const { logs } = getLocalData();
+    const { logs } = await getLocalData();
     const updated = logs.map((l) => {
       if (l.log_id !== input.log_id) return l;
       return {
@@ -459,7 +514,7 @@ export async function updateLog(
         notes: input.notes.trim(),
       };
     });
-    saveLocalLogs(updated);
+    await idbWriteLogs(updated);
     const found = updated.find((l) => l.log_id === input.log_id);
     if (!found) throw new Error('找不到該筆紀錄');
     return found;
@@ -474,8 +529,8 @@ export async function updateLog(
 
 export async function removeLog(settings: AppSettings, logId: string): Promise<void> {
   if (!isCloudConfigured(settings)) {
-    const { logs } = getLocalData();
-    saveLocalLogs(logs.filter((l) => l.log_id !== logId));
+    const { logs } = await getLocalData();
+    await idbWriteLogs(logs.filter((l) => l.log_id !== logId));
     return;
   }
   await gasPost(settings, { action: 'deleteLog', log_id: logId });
@@ -498,8 +553,42 @@ export async function fetchPrivatePhoto(
   return res.dataUrl;
 }
 
-export function resetLocalDemoData(): void {
-  localStorage.removeItem(LOCAL_EXERCISES_KEY);
-  localStorage.removeItem(LOCAL_LOGS_KEY);
-  seedLocalDemoData();
+export async function resetLocalDemoData(): Promise<void> {
+  const seed = buildDemoSeed();
+  await idbWriteAll(seed.exercises, seed.logs);
+}
+
+export async function clearLocalData(): Promise<void> {
+  await idbWriteAll([], []);
+}
+
+export async function importLocalBackup(rawJson: string): Promise<{
+  exercisesCount: number;
+  logsCount: number;
+}> {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(rawJson);
+  } catch {
+    throw new Error('備份檔不是合法的 JSON 格式');
+  }
+  const obj = parsed as { exercises?: Partial<Exercise>[]; logs?: WorkoutLog[] };
+  if (!Array.isArray(obj.exercises) || !Array.isArray(obj.logs)) {
+    throw new Error('備份檔缺少 exercises 或 logs 欄位');
+  }
+  const cleanExercises = normalizeExercises(obj.exercises);
+  const cleanLogs = obj.logs.map((l) => ({
+    log_id: String(l.log_id || `local_log_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`),
+    date: String(l.date || getTodayStr()).slice(0, 10),
+    timestamp: String(l.timestamp || new Date().toISOString()),
+    exercise_id: String(l.exercise_id || ''),
+    exercise_name: String(l.exercise_name || ''),
+    set_no: Number(l.set_no) || 1,
+    weight: Number(l.weight) || 0,
+    unit: String(l.unit || 'kg'),
+    reps: Number(l.reps) || 0,
+    notes: String(l.notes || ''),
+  }));
+  await idbWriteAll(cleanExercises, cleanLogs);
+  return { exercisesCount: cleanExercises.length, logsCount: cleanLogs.length };
 }

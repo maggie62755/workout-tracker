@@ -4,6 +4,14 @@
  * ============================================================================
  */
 
+/**
+ * 0. （選填）一鍵複製 Google Sheet 範本連結
+ *    若你建好了一份「已貼入最新 Code.gs 的空白公開範本試算表」，
+ *    把它的網址結尾從 /edit 改成 /copy 貼在這裡，網頁設定頁就會直接顯示「一鍵建立試算表副本」按鈕！
+ *    範例：'https://docs.google.com/spreadsheets/d/你的範本ID/copy'
+ */
+export const GOOGLE_SHEET_TEMPLATE_COPY_URL = '';
+
 /** 1. 身體部位選項（顯示於快篩與新增動作） */
 export const MUSCLE_GROUPS = [
   '胸',

@@ -14,9 +14,11 @@ import type { AppSettings, Exercise, TabId, WorkoutLog } from './types';
 import {
   createExercise,
   createLog,
+  decodeSetupPayload,
   fetchBootstrap,
   isCloudConfigured,
   loadSettings,
+  pingCloud,
   removeExercise,
   removeLog,
   saveSettings,
@@ -94,6 +96,43 @@ export default function App() {
   useEffect(() => {
     loadData(settings);
   }, [loadData, settings]);
+
+  // 偵測網址中的 #setup=... 一鍵連線連結，自動套用設定並清除網址列避免密鑰殘留
+  useEffect(() => {
+    const hash = window.location.hash || '';
+    const match = hash.match(/setup=([A-Za-z0-9\-_]+)/);
+    if (!match) return;
+
+    const decoded = decodeSetupPayload(match[1]);
+    // 立刻清除網址列 hash，避免密鑰留在瀏覽紀錄中
+    window.history.replaceState(
+      null,
+      '',
+      window.location.pathname + window.location.search
+    );
+
+    if (!decoded) {
+      showToast('一鍵連線連結格式無效，請重新產生');
+      return;
+    }
+
+    pingCloud(decoded)
+      .then(() => {
+        saveSettings(decoded);
+        setSettings(decoded);
+        showToast('✅ 已透過專屬連結完成 Google 雲端連線！');
+      })
+      .catch((err) => {
+        saveSettings(decoded);
+        setSettings(decoded);
+        setActiveTab('settings');
+        showToast(
+          err instanceof Error
+            ? `已帶入設定，但連線測試失敗：${err.message}`
+            : '已帶入設定，請在設定頁確認連線'
+        );
+      });
+  }, [showToast]);
 
   const { muscleGroups, equipmentTypes } = useMemo(
     () => getMergedOptions(customOptions, exercises),
@@ -317,12 +356,12 @@ export default function App() {
               {cloudActive ? (
                 <>
                   <Cloud className="h-3.5 w-3.5 text-app-success" />
-                  <span>Google 雲端已連線</span>
+                  <span>Google 雲端同步</span>
                 </>
               ) : (
                 <>
-                  <CloudOff className="h-3.5 w-3.5 text-app-warn" />
-                  <span>本機示範模式 · 點此連線 Google</span>
+                  <CloudOff className="h-3.5 w-3.5 text-app-muted" />
+                  <span>本機模式 · 可直接使用或連線 Google</span>
                 </>
               )}
             </button>

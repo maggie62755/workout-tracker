@@ -22,8 +22,12 @@
  */
 
 const CONFIG = {
-  // ⚠️ 請改成你自己的密鑰（建議 20 字以上隨機英數；網頁設定與 iPhone 捷徑要填同一組）
+  // （選填）若留為預設值，執行「健身設定 → 一鍵初始化」時會自動產生一組 20 碼安全隨機密鑰，完全免改程式碼！
+  // 若想手動指定密鑰，也可以直接改寫這裡（網頁設定與 iPhone 捷徑要填同一組）
   API_KEY: 'CHANGE_ME_TO_YOUR_SECRET_KEY',
+
+  // 網頁前端網址（供試算表選單產生「手機一鍵連線連結」使用）
+  WEB_APP_FRONTEND_URL: 'https://maggie62755.github.io/workout-tracker/',
 
   // （選填）若想鎖定特定的 Google Drive 器材照片資料夾，可在此貼上資料夾 ID；
   // 留空時會在首次執行 setupProject() 時自動建立並綁定 `WorkoutTracker_ExercisePhotos` 資料夾
@@ -72,8 +76,21 @@ const LOG_HEADERS = [
 ];
 
 /**
- * 首次初始化：自動建立分頁、表頭樣式與 Google Drive 照片資料夾
- * 請在 Apps Script 編輯器手動執行一次！
+ * 開啟 Google Sheet 時自動在上方工具列建立「健身設定」選單（零程式碼設定）
+ */
+function onOpen() {
+  SpreadsheetApp.getUi()
+    .createMenu('健身設定')
+    .addItem('1. 一鍵初始化並產生專屬密鑰', 'setupProjectInteractive')
+    .addItem('2. 產生手機一鍵連線連結', 'showQuickConnectLink')
+    .addSeparator()
+    .addItem('查看目前的 API 密鑰', 'showCurrentApiKey')
+    .addItem('重新產生新的 API 密鑰', 'regenerateApiKey')
+    .addToUi();
+}
+
+/**
+ * 首次初始化：自動建立分頁、表頭樣式、Google Drive 照片資料夾與自動產生隨機密鑰
  */
 function setupProject() {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
@@ -82,12 +99,112 @@ function setupProject() {
   ensureSheet_(ss, CONFIG.SHEETS.LOGS, LOG_HEADERS, [130, 110, 170, 110, 180, 70, 80, 70, 70, 220]);
 
   const folder = getOrCreatePhotoFolder_();
+  const apiKey = getOrCreateApiKey_();
 
   Logger.log('✅ 初始化完成！');
   Logger.log('Google Sheet: ' + ss.getName());
   Logger.log('照片資料夾名稱: ' + folder.getName());
   Logger.log('照片資料夾 ID: ' + folder.getId());
   Logger.log('照片資料夾連結: ' + folder.getUrl());
+  Logger.log('你的專屬 API Key: ' + apiKey);
+
+  return {
+    sheetName: ss.getName(),
+    folderName: folder.getName(),
+    folderId: folder.getId(),
+    apiKey: apiKey,
+  };
+}
+
+/**
+ * 透過試算表選單執行的互動式初始化（免開編輯器看 Log）
+ */
+function setupProjectInteractive() {
+  const info = setupProject();
+  const ui = SpreadsheetApp.getUi();
+  ui.alert(
+    '✅ 初始化完成！',
+    '已自動建立「Exercises」「Logs」分頁與照片資料夾「' + info.folderName + '」。\n\n' +
+    '你的專屬 API 密鑰（已自動存好，免改程式碼）：\n' + info.apiKey + '\n\n' +
+    '下一步：\n' +
+    '1. 點上方「擴充功能 → Apps Script」→ 右上角「部署 → 新增部署作業 → 網頁應用程式」\n' +
+    '   （執行身分：我、誰可以存取：所有人）\n' +
+    '2. 複製產生的 /exec 網址後，回來點「健身設定 → 2. 產生手機一鍵連線連結」即可！',
+    ui.ButtonSet.OK
+  );
+}
+
+/**
+ * 產生包含網址與密鑰的一鍵設定連結（傳到手機點開直接自動連線）
+ */
+function showQuickConnectLink() {
+  const ui = SpreadsheetApp.getUi();
+  const props = PropertiesService.getScriptProperties();
+  const apiKey = getOrCreateApiKey_();
+  const savedExecUrl = props.getProperty('DEPLOYED_EXEC_URL') || '';
+
+  const prompt = ui.prompt(
+    '產生手機一鍵連線連結',
+    '請貼上部署後的 Apps Script 網頁應用程式網址（結尾為 /exec）' +
+    (savedExecUrl ? '\n（留空則沿用上次儲存的網址）' : '') + '：',
+    ui.ButtonSet.OK_CANCEL
+  );
+
+  if (prompt.getSelectedButton() !== ui.Button.OK) return;
+
+  const execUrl = prompt.getResponseText().trim() || savedExecUrl;
+  if (!execUrl || execUrl.indexOf('/exec') === -1) {
+    ui.alert('網址格式不正確', '請貼上以 /exec 結尾的 Apps Script 部署網址。', ui.ButtonSet.OK);
+    return;
+  }
+
+  props.setProperty('DEPLOYED_EXEC_URL', execUrl);
+
+  const payload = JSON.stringify({
+    u: execUrl,
+    k: apiKey,
+    p: CONFIG.PHOTO_PUBLIC ? 0 : 1,
+  });
+  const encoded = Utilities.base64EncodeWebSafe(Utilities.newBlob(payload).getBytes()).replace(/=+$/, '');
+  const baseUrl = String(CONFIG.WEB_APP_FRONTEND_URL || 'https://maggie62755.github.io/workout-tracker/').replace(/#.*$/, '');
+  const magicUrl = baseUrl + '#setup=' + encoded;
+
+  ui.alert(
+    '🔗 手機一鍵連線連結已產生！',
+    '複製以下整段網址傳到你的 iPhone（LINE / AirDrop / 備忘錄），在 Safari 打開就會自動填好設定並連線：\n\n' +
+    magicUrl + '\n\n' +
+    '（提醒：此連結包含你的密鑰，請勿公開分享給他人！）',
+    ui.ButtonSet.OK
+  );
+}
+
+function showCurrentApiKey() {
+  const ui = SpreadsheetApp.getUi();
+  const apiKey = getOrCreateApiKey_();
+  ui.alert('🔑 目前的 API 密鑰', apiKey + '\n\n（如要設定 iPhone 捷徑請填這組密鑰）', ui.ButtonSet.OK);
+}
+
+function regenerateApiKey() {
+  const ui = SpreadsheetApp.getUi();
+  const confirm = ui.alert(
+    '重新產生 API 密鑰？',
+    '產生新密鑰後，手機網頁與 iPhone 捷徑都需要更新為新密鑰。確定要重新產生嗎？',
+    ui.ButtonSet.YES_NO
+  );
+  if (confirm !== ui.Button.YES) return;
+
+  if (CONFIG.API_KEY && CONFIG.API_KEY !== 'CHANGE_ME_TO_YOUR_SECRET_KEY') {
+    ui.alert(
+      '提醒',
+      '你目前有在 Code.gs 裡手動寫死 CONFIG.API_KEY，請直接到 Apps Script 編輯器修改 CONFIG.API_KEY，或將它改回 CHANGE_ME_TO_YOUR_SECRET_KEY 以啟用自動管理。',
+      ui.ButtonSet.OK
+    );
+    return;
+  }
+
+  const newKey = generateSecureKey_(24);
+  PropertiesService.getScriptProperties().setProperty('API_KEY', newKey);
+  ui.alert('✅ 已產生新密鑰', '新的 API 密鑰為：\n' + newKey, ui.ButtonSet.OK);
 }
 
 /**
@@ -656,11 +773,36 @@ function buildThumbnailUrl_(fileId) {
  * 通用工具函式
  * ==========================================================================*/
 
-function verifyApiKey_(key) {
-  if (!CONFIG.API_KEY || CONFIG.API_KEY === 'CHANGE_ME_TO_YOUR_SECRET_KEY') {
-    throw new Error('請先在 Apps Script 的 CONFIG.API_KEY 設定你自己的密鑰');
+function getActiveApiKey_() {
+  if (CONFIG.API_KEY && CONFIG.API_KEY !== 'CHANGE_ME_TO_YOUR_SECRET_KEY') {
+    return String(CONFIG.API_KEY).trim();
   }
-  if (String(key || '').trim() !== CONFIG.API_KEY) {
+  return String(PropertiesService.getScriptProperties().getProperty('API_KEY') || '').trim();
+}
+
+function getOrCreateApiKey_() {
+  const existing = getActiveApiKey_();
+  if (existing) return existing;
+  const generated = generateSecureKey_(24);
+  PropertiesService.getScriptProperties().setProperty('API_KEY', generated);
+  return generated;
+}
+
+function generateSecureKey_(len) {
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789';
+  let out = '';
+  for (let i = 0; i < len; i++) {
+    out += chars.charAt(Math.floor(Math.random() * chars.length));
+  }
+  return out;
+}
+
+function verifyApiKey_(key) {
+  const expected = getActiveApiKey_();
+  if (!expected) {
+    throw new Error('請先在試算表執行「健身設定 → 一鍵初始化並產生專屬密鑰」');
+  }
+  if (String(key || '').trim() !== expected) {
     throw new Error('API Key 驗證失敗');
   }
 }
