@@ -1,0 +1,433 @@
+import { useCallback, useEffect, useState } from 'react';
+import {
+  Camera,
+  Cloud,
+  CloudOff,
+  Dumbbell,
+  Moon,
+  RefreshCw,
+  Settings,
+  Sun,
+  TrendingUp,
+} from 'lucide-react';
+import type { AppSettings, Exercise, TabId, WorkoutLog } from './types';
+import {
+  createExercise,
+  createLog,
+  fetchBootstrap,
+  isCloudConfigured,
+  loadSettings,
+  removeExercise,
+  removeLog,
+  saveSettings,
+  updateExercise,
+  updateLog,
+} from './services/api';
+import { formatShortDate, getTodayStr } from './utils/date';
+import { useTheme } from './hooks/useTheme';
+import { WorkoutView } from './components/WorkoutView';
+import { LibraryView } from './components/LibraryView';
+import { ProgressView } from './components/ProgressView';
+import { SettingsView } from './components/SettingsView';
+import { QuickLogModal } from './components/QuickLogModal';
+import { ExerciseFormModal } from './components/ExerciseFormModal';
+import { RestTimerBar } from './components/RestTimerBar';
+
+const TAB_TITLES: Record<TabId, string> = {
+  workout: '健身紀錄',
+  library: '動作庫',
+  progress: '訓練進度',
+  settings: '設定',
+};
+
+export default function App() {
+  const { themeMode, resolvedDark, setThemeMode, toggleLightDark } = useTheme();
+  const [settings, setSettings] = useState<AppSettings>(() => loadSettings());
+  const [activeTab, setActiveTab] = useState<TabId>('workout');
+  const [selectedDate, setSelectedDate] = useState<string>(() => getTodayStr());
+
+  const [exercises, setExercises] = useState<Exercise[]>([]);
+  const [logs, setLogs] = useState<WorkoutLog[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [syncError, setSyncError] = useState('');
+  const [toast, setToast] = useState('');
+
+  const [loggingExercise, setLoggingExercise] = useState<Exercise | null>(null);
+  const [editingExercise, setEditingExercise] = useState<Exercise | null>(null);
+  const [showExerciseForm, setShowExerciseForm] = useState(false);
+
+  const [timerVisible, setTimerVisible] = useState(false);
+  const [timerTotal, setTimerTotal] = useState(90);
+  const [timerLeft, setTimerLeft] = useState(90);
+  const [timerRunning, setTimerRunning] = useState(false);
+
+  const showToast = useCallback((msg: string) => {
+    setToast(msg);
+    window.setTimeout(() => {
+      setToast((curr) => (curr === msg ? '' : curr));
+    }, 2600);
+  }, []);
+
+  const loadData = useCallback(async (targetSettings: AppSettings) => {
+    setLoading(true);
+    setSyncError('');
+    try {
+      const res = await fetchBootstrap(targetSettings);
+      setExercises(res.exercises);
+      setLogs(res.logs);
+    } catch (err) {
+      setSyncError(err instanceof Error ? err.message : '資料讀取失敗');
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadData(settings);
+  }, [loadData, settings]);
+
+  const handleSaveSettings = async (next: AppSettings) => {
+    saveSettings(next);
+    setSettings(next);
+    await loadData(next);
+  };
+
+  const handleSaveExercise = async (input: {
+    exercise_id?: string;
+    name: string;
+    muscle_group: string;
+    equipment: string;
+    default_unit: string;
+    notes: string;
+    photo_base64?: string;
+  }) => {
+    if (input.exercise_id) {
+      const updated = await updateExercise(settings, {
+        exercise_id: input.exercise_id,
+        name: input.name,
+        muscle_group: input.muscle_group,
+        equipment: input.equipment,
+        default_unit: input.default_unit,
+        notes: input.notes,
+        photo_base64: input.photo_base64,
+      });
+      setExercises((prev) =>
+        prev.map((e) => (e.exercise_id === updated.exercise_id ? updated : e))
+      );
+      showToast(`已更新「${updated.name}」`);
+    } else {
+      const created = await createExercise(settings, input);
+      setExercises((prev) => [created, ...prev]);
+      showToast(`已新增「${created.name}」到動作庫`);
+    }
+  };
+
+  const handleDeleteExercise = async (exerciseId: string) => {
+    await removeExercise(settings, exerciseId);
+    setExercises((prev) => prev.filter((e) => e.exercise_id !== exerciseId));
+    showToast('已從動作庫移除');
+  };
+
+  const handleAddLog = async (input: {
+    date: string;
+    exercise_id: string;
+    exercise_name: string;
+    weight: number;
+    unit: string;
+    reps: number;
+    notes: string;
+  }) => {
+    const created = await createLog(settings, input);
+    setLogs((prev) => [created, ...prev]);
+    showToast(`已記下：${created.exercise_name} #${created.set_no}`);
+  };
+
+  const handleUpdateLog = async (input: {
+    log_id: string;
+    date?: string;
+    weight: number;
+    unit: string;
+    reps: number;
+    notes: string;
+  }) => {
+    const updated = await updateLog(settings, input);
+    setLogs((prev) => prev.map((l) => (l.log_id === updated.log_id ? updated : l)));
+    showToast(`已更新：${updated.exercise_name} #${updated.set_no}`);
+  };
+
+  const handleDeleteLog = async (logId: string) => {
+    await removeLog(settings, logId);
+    setLogs((prev) => prev.filter((l) => l.log_id !== logId));
+    showToast('已刪除該筆紀錄');
+  };
+
+  const handleAddForDate = (date: string, exercise?: Exercise) => {
+    setSelectedDate(date);
+    if (exercise) {
+      setLoggingExercise(exercise);
+    } else {
+      setActiveTab('workout');
+      showToast(`已切換到 ${formatShortDate(date)}，點選器材即可補記`);
+    }
+  };
+
+  const handleStartTimer = (seconds: number) => {
+    setTimerTotal(seconds);
+    setTimerLeft(seconds);
+    setTimerRunning(true);
+    setTimerVisible(true);
+  };
+
+  const handleTimerTick = useCallback(() => {
+    setTimerLeft((prev) => {
+      if (prev <= 1) {
+        setTimerRunning(false);
+        return 0;
+      }
+      return prev - 1;
+    });
+  }, []);
+
+  const cloudActive = isCloudConfigured(settings);
+
+  return (
+    <div className="min-h-screen bg-app-bg text-app-ink">
+      {/* iOS 大標題風格頂部列 */}
+      <header className="safe-top sticky top-0 z-30 bg-app-bg/85 backdrop-blur-xl">
+        <div className="mx-auto flex max-w-lg items-center justify-between px-4 pb-2.5 pt-1">
+          <div>
+            <h1 className="text-[26px] font-bold leading-tight tracking-tight text-app-ink">
+              {TAB_TITLES[activeTab]}
+            </h1>
+            <button
+              type="button"
+              onClick={() => setActiveTab('settings')}
+              className="mt-0.5 flex items-center gap-1.5 text-xs font-medium text-app-muted hover:text-app-ink"
+            >
+              {cloudActive ? (
+                <>
+                  <Cloud className="h-3.5 w-3.5 text-app-success" />
+                  <span>Google 雲端已連線</span>
+                </>
+              ) : (
+                <>
+                  <CloudOff className="h-3.5 w-3.5 text-app-warn" />
+                  <span>本機示範模式 · 點此連線 Google</span>
+                </>
+              )}
+            </button>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => loadData(settings)}
+              disabled={loading}
+              className="t-btn flex h-10 w-10 items-center justify-center rounded-full bg-app-surface text-app-ink shadow-ios-sm disabled:opacity-50"
+              aria-label="重新同步"
+              title="重新同步"
+            >
+              <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
+            </button>
+
+            <button
+              type="button"
+              onClick={toggleLightDark}
+              className="t-btn flex h-10 w-10 items-center justify-center rounded-full bg-app-surface text-app-ink shadow-ios-sm"
+              aria-label={resolvedDark ? '切換為淺色模式' : '切換為深色模式'}
+              title={resolvedDark ? '切換為淺色模式' : '切換為深色模式'}
+            >
+              {resolvedDark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+            </button>
+          </div>
+        </div>
+      </header>
+
+      {/* 主內容 */}
+      <main id="top" className="mx-auto max-w-lg px-4 pt-2">
+        {syncError && (
+          <div
+            role="alert"
+            className="mb-4 rounded-panel bg-app-danger-soft px-4 py-3 text-sm font-medium text-app-danger"
+          >
+            同步發生錯誤：{syncError}
+          </div>
+        )}
+
+        {activeTab === 'workout' && (
+          <WorkoutView
+            exercises={exercises}
+            logs={logs}
+            selectedDate={selectedDate}
+            settings={settings}
+            onChangeDate={setSelectedDate}
+            onSelectExercise={(ex) => setLoggingExercise(ex)}
+            onOpenNewExercise={() => {
+              setEditingExercise(null);
+              setShowExerciseForm(true);
+            }}
+          />
+        )}
+
+        {activeTab === 'library' && (
+          <LibraryView
+            exercises={exercises}
+            settings={settings}
+            onAddNew={() => {
+              setEditingExercise(null);
+              setShowExerciseForm(true);
+            }}
+            onEdit={(ex) => {
+              setEditingExercise(ex);
+              setShowExerciseForm(true);
+            }}
+          />
+        )}
+
+        {activeTab === 'progress' && (
+          <ProgressView
+            exercises={exercises}
+            logs={logs}
+            settings={settings}
+            onUpdateLog={handleUpdateLog}
+            onDeleteLog={handleDeleteLog}
+            onAddForDate={handleAddForDate}
+          />
+        )}
+
+        {activeTab === 'settings' && (
+          <SettingsView
+            settings={settings}
+            themeMode={themeMode}
+            onChangeTheme={setThemeMode}
+            exercises={exercises}
+            logs={logs}
+            onSaveSettings={handleSaveSettings}
+            onReload={() => loadData(settings)}
+          />
+        )}
+      </main>
+
+      {/* Toast 提示 */}
+      {toast && (
+        <div
+          role="status"
+          className="fixed left-1/2 top-20 z-50 -translate-x-1/2 rounded-full bg-app-ink px-4 py-2 text-xs font-semibold text-app-bg shadow-lg"
+        >
+          {toast}
+        </div>
+      )}
+
+      {/* 浮動組間計時器 */}
+      {timerVisible && (
+        <RestTimerBar
+          secondsLeft={timerLeft}
+          totalSeconds={timerTotal}
+          running={timerRunning}
+          onTick={handleTimerTick}
+          onToggle={() => setTimerRunning((r) => !r)}
+          onAddSeconds={(delta) => {
+            setTimerLeft((s) => s + delta);
+            setTimerTotal((t) => Math.max(t, timerLeft + delta));
+          }}
+          onReset={() => {
+            setTimerLeft(timerTotal);
+            setTimerRunning(true);
+          }}
+          onClose={() => {
+            setTimerRunning(false);
+            setTimerVisible(false);
+          }}
+        />
+      )}
+
+      {/* iOS 毛玻璃底部導覽列 */}
+      <nav
+        aria-label="主導覽"
+        className="safe-bottom fixed inset-x-0 bottom-0 z-30 border-t border-app-line bg-app-surface/85 backdrop-blur-xl"
+      >
+        <div className="mx-auto grid max-w-lg grid-cols-4 px-2 pt-1.5">
+          <NavButton
+            active={activeTab === 'workout'}
+            icon={<Dumbbell className="h-[22px] w-[22px]" />}
+            label="訓練"
+            onClick={() => setActiveTab('workout')}
+          />
+          <NavButton
+            active={activeTab === 'library'}
+            icon={<Camera className="h-[22px] w-[22px]" />}
+            label="動作庫"
+            onClick={() => setActiveTab('library')}
+          />
+          <NavButton
+            active={activeTab === 'progress'}
+            icon={<TrendingUp className="h-[22px] w-[22px]" />}
+            label="進度"
+            onClick={() => setActiveTab('progress')}
+          />
+          <NavButton
+            active={activeTab === 'settings'}
+            icon={<Settings className="h-[22px] w-[22px]" />}
+            label="設定"
+            onClick={() => setActiveTab('settings')}
+          />
+        </div>
+      </nav>
+
+      {loggingExercise && (
+        <QuickLogModal
+          exercise={loggingExercise}
+          selectedDate={selectedDate}
+          allLogs={logs}
+          settings={settings}
+          onChangeDate={setSelectedDate}
+          onClose={() => setLoggingExercise(null)}
+          onAddLog={handleAddLog}
+          onDeleteLog={handleDeleteLog}
+          onStartTimer={handleStartTimer}
+        />
+      )}
+
+      {showExerciseForm && (
+        <ExerciseFormModal
+          initial={editingExercise}
+          settings={settings}
+          onClose={() => {
+            setShowExerciseForm(false);
+            setEditingExercise(null);
+          }}
+          onSave={handleSaveExercise}
+          onDelete={editingExercise ? handleDeleteExercise : undefined}
+        />
+      )}
+    </div>
+  );
+}
+
+function NavButton({
+  active,
+  icon,
+  label,
+  onClick,
+}: {
+  active: boolean;
+  icon: React.ReactNode;
+  label: string;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-current={active ? 'page' : undefined}
+      className={`t-btn flex min-h-[48px] flex-col items-center justify-center gap-0.5 rounded-control py-1 ${
+        active ? 'text-app-accent' : 'text-app-muted'
+      }`}
+    >
+      {icon}
+      <span className={`text-[11px] ${active ? 'font-semibold' : 'font-medium'}`}>
+        {label}
+      </span>
+    </button>
+  );
+}

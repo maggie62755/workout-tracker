@@ -1,0 +1,16 @@
+# Dependencies
+node_modules/
+web/node_modules/
+
+# Build output
+web/dist/
+
+# Environment & local secrets
+.env
+.env.*
+
+# macOS / Editor
+.DS_Store
+*.swp
+.vscode/
+.idea/

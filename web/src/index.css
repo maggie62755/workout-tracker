@@ -1,0 +1,182 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  /* Light theme — Apple iOS Native Fitness (RGB channels for Tailwind opacity support) */
+  --bg: 242 242 247;
+  --surface: 255 255 255;
+  --surface-alt: 229 229 234;
+  --ink: 17 17 17;
+  --muted: 110 110 115;
+  --accent: 255 77 45;
+  --accent-ink: 255 255 255;
+  --success: 40 205 65;
+  --success-ink: 255 255 255;
+  --danger: 255 59 48;
+  --warn: 255 149 0;
+
+  /* Direct CSS color values for SVGs, borders, and subtle tinted fills */
+  --c-bg: #f2f2f7;
+  --c-surface: #ffffff;
+  --c-ink: #111111;
+  --c-muted: #6e6e73;
+  --c-line: rgba(17, 17, 17, 0.08);
+  --c-line-strong: rgba(17, 17, 17, 0.16);
+  --c-accent: #ff4d2d;
+  --c-accent-soft: rgba(255, 77, 45, 0.14);
+  --c-success: #28cd41;
+  --c-success-soft: rgba(40, 205, 65, 0.16);
+  --c-danger-soft: rgba(255, 59, 48, 0.12);
+  --c-warn-soft: rgba(255, 149, 0, 0.14);
+
+  --shadow-card: 0 2px 14px rgba(0, 0, 0, 0.06), 0 1px 2px rgba(0, 0, 0, 0.04);
+  --shadow-sm: 0 1px 4px rgba(0, 0, 0, 0.05);
+
+  /* Motion tokens */
+  --ease-ui: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --m-in: 150ms;
+  --m-out: 120ms;
+  --m-press: 90ms;
+}
+
+.dark {
+  /* Dark theme — Apple iOS OLED Pure Black Fitness */
+  --bg: 0 0 0;
+  --surface: 28 28 30;
+  --surface-alt: 44 44 46;
+  --ink: 255 255 255;
+  --muted: 152 152 157;
+  --accent: 255 87 51;
+  --accent-ink: 255 255 255;
+  --success: 48 209 88;
+  --success-ink: 4 23 9;
+  --danger: 255 69 58;
+  --warn: 255 159 10;
+
+  --c-bg: #000000;
+  --c-surface: #1c1c1e;
+  --c-ink: #ffffff;
+  --c-muted: #98989d;
+  --c-line: rgba(255, 255, 255, 0.11);
+  --c-line-strong: rgba(255, 255, 255, 0.22);
+  --c-accent: #ff5733;
+  --c-accent-soft: rgba(255, 87, 51, 0.2);
+  --c-success: #30d158;
+  --c-success-soft: rgba(48, 209, 88, 0.2);
+  --c-danger-soft: rgba(255, 69, 58, 0.18);
+  --c-warn-soft: rgba(255, 159, 10, 0.18);
+
+  --shadow-card: 0 4px 18px rgba(0, 0, 0, 0.5);
+  --shadow-sm: 0 1px 4px rgba(0, 0, 0, 0.4);
+}
+
+@layer base {
+  * {
+    box-sizing: border-box;
+  }
+
+  html,
+  body {
+    margin: 0;
+    background-color: var(--c-bg);
+    color: var(--c-ink);
+    -webkit-tap-highlight-color: transparent;
+    overscroll-behavior-y: none;
+  }
+
+  input[type='number']::-webkit-inner-spin-button,
+  input[type='number']::-webkit-outer-spin-button {
+    -webkit-appearance: none;
+    margin: 0;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--c-accent);
+    outline-offset: 2px;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.safe-top {
+  padding-top: max(0.75rem, env(safe-area-inset-top));
+}
+
+.safe-bottom {
+  padding-bottom: max(0.65rem, env(safe-area-inset-bottom));
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+/* Taste-skill quiet micro-interactions */
+.t-btn {
+  transition:
+    background-color var(--m-out) var(--ease-ui),
+    border-color var(--m-out) var(--ease-ui),
+    color var(--m-out) var(--ease-ui),
+    transform var(--m-press) var(--ease-ui);
+}
+
+.t-btn:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.t-card {
+  transition:
+    transform 180ms var(--ease-ui),
+    box-shadow 180ms var(--ease-ui),
+    border-color 180ms var(--ease-ui);
+}
+
+.t-card:active {
+  transform: scale(0.98);
+}
+
+.t-card .t-photo {
+  transition: transform 420ms var(--ease-ui);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .t-btn:hover:not(:disabled) {
+    transform: translateY(-1px);
+  }
+
+  .t-card:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 10px 26px rgba(0, 0, 0, 0.1);
+  }
+
+  .dark .t-card:hover {
+    box-shadow: 0 12px 28px rgba(0, 0, 0, 0.58);
+  }
+
+  .t-card:hover .t-photo {
+    transform: scale(1.03);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .t-btn,
+  .t-card,
+  .t-card .t-photo {
+    transition-property: background-color, border-color, color, opacity;
+  }
+
+  .t-btn:hover,
+  .t-btn:active,
+  .t-card:hover,
+  .t-card:active,
+  .t-card:hover .t-photo {
+    transform: none;
+  }
+}
