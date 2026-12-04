@@ -28,6 +28,7 @@ import {
   shiftDateStr,
 } from '../utils/date';
 import { ExerciseImage } from './ExerciseImage';
+import { CalendarPopover } from './CalendarPopover';
 
 interface QuickLogModalProps {
   exercise: Exercise;
@@ -99,8 +100,15 @@ export function QuickLogModal({
   );
   const [reps, setReps] = useState<string>(latestRef ? String(latestRef.reps) : '12');
   const [notes, setNotes] = useState('');
+  const [showCalendar, setShowCalendar] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
+
+  const exerciseDates = useMemo(() => {
+    const set = new Set<string>();
+    exerciseLogs.forEach((l) => set.add(l.date));
+    return set;
+  }, [exerciseLogs]);
 
   const step = getUnitStep(unit, exercise.equipment);
   const quickWeights = getAdjacentWeights(
@@ -184,50 +192,60 @@ export function QuickLogModal({
             <p className="mt-1 text-xs text-app-muted">備註：{exercise.notes}</p>
           )}
 
-          {/* 彈窗內直接檢視與切換記錄日期 */}
-          <div className="mt-3 flex items-center justify-between gap-2 rounded-panel bg-app-bg px-2.5 py-1.5">
-            <button
-              type="button"
-              onClick={() => onChangeDate(shiftDateStr(selectedDate, -1))}
-              className="t-btn flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-app-surface text-app-ink shadow-ios-sm"
-              aria-label="前一天"
-            >
-              <ChevronLeft className="h-4 w-4" />
-            </button>
-
-            <label className="relative flex flex-1 cursor-pointer items-center justify-center gap-1.5 text-xs font-semibold text-app-ink">
-              <Calendar className="h-3.5 w-3.5 text-app-accent" />
-              <span className="tabular-nums">{formatFriendlyDate(selectedDate)}</span>
-              <input
-                type="date"
-                value={selectedDate}
-                onChange={(e) => {
-                  if (e.target.value) onChangeDate(e.target.value);
-                }}
-                aria-label="選擇記錄日期"
-                className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
-              />
-            </label>
-
-            <div className="flex shrink-0 items-center gap-1.5">
-              {selectedDate !== getTodayStr() && (
-                <button
-                  type="button"
-                  onClick={() => onChangeDate(getTodayStr())}
-                  className="rounded-full bg-app-accent-soft px-2.5 py-1 text-[11px] font-semibold text-app-accent"
-                >
-                  今天
-                </button>
-              )}
+          {/* 彈窗內直接檢視與切換記錄日期（點擊展開月曆） */}
+          <div className="mt-3">
+            <div className="flex items-center justify-between gap-2 rounded-panel bg-app-bg px-2.5 py-1.5">
               <button
                 type="button"
-                onClick={() => onChangeDate(shiftDateStr(selectedDate, 1))}
+                onClick={() => onChangeDate(shiftDateStr(selectedDate, -1))}
                 className="t-btn flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-app-surface text-app-ink shadow-ios-sm"
-                aria-label="後一天"
+                aria-label="前一天"
               >
-                <ChevronRight className="h-4 w-4" />
+                <ChevronLeft className="h-4 w-4" />
               </button>
+
+              <button
+                type="button"
+                onClick={() => setShowCalendar((v) => !v)}
+                aria-expanded={showCalendar}
+                className="t-btn flex flex-1 items-center justify-center gap-1.5 rounded-full py-1 text-xs font-semibold text-app-ink hover:bg-app-surface/70"
+              >
+                <Calendar className="h-3.5 w-3.5 text-app-accent" />
+                <span className="tabular-nums">{formatFriendlyDate(selectedDate)}</span>
+              </button>
+
+              <div className="flex shrink-0 items-center gap-1.5">
+                {selectedDate !== getTodayStr() && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onChangeDate(getTodayStr());
+                      setShowCalendar(false);
+                    }}
+                    className="rounded-full bg-app-accent-soft px-2.5 py-1 text-[11px] font-semibold text-app-accent"
+                  >
+                    今天
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => onChangeDate(shiftDateStr(selectedDate, 1))}
+                  className="t-btn flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-app-surface text-app-ink shadow-ios-sm"
+                  aria-label="後一天"
+                >
+                  <ChevronRight className="h-4 w-4" />
+                </button>
+              </div>
             </div>
+
+            {showCalendar && (
+              <CalendarPopover
+                value={selectedDate}
+                markedDates={exerciseDates}
+                onSelect={(d) => onChangeDate(d)}
+                onClose={() => setShowCalendar(false)}
+              />
+            )}
           </div>
         </div>
 

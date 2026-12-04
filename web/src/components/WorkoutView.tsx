@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import {
+  Calendar,
   Check,
   ChevronLeft,
   ChevronRight,
@@ -15,6 +16,7 @@ import {
 } from '../constants';
 import { formatFriendlyDate, getTodayStr, shiftDateStr } from '../utils/date';
 import { ExerciseImage } from './ExerciseImage';
+import { CalendarPopover } from './CalendarPopover';
 
 interface WorkoutViewProps {
   exercises: Exercise[];
@@ -38,6 +40,13 @@ export function WorkoutView({
   const [selectedGroup, setSelectedGroup] = useState<string>('全部');
   const [selectedEquipment, setSelectedEquipment] = useState<string>('全部器材');
   const [query, setQuery] = useState('');
+  const [showCalendar, setShowCalendar] = useState(false);
+
+  const trainedDates = useMemo(() => {
+    const set = new Set<string>();
+    logs.forEach((l) => set.add(l.date));
+    return set;
+  }, [logs]);
 
   const todayLogs = useMemo(
     () => logs.filter((l) => l.date === selectedDate),
@@ -104,9 +113,17 @@ export function WorkoutView({
 
           <div className="min-w-0 flex-1">
             <div className="flex items-center justify-between gap-1">
-              <span className="truncate text-xs font-medium text-app-muted tabular-nums">
-                {formatFriendlyDate(selectedDate)} · {isToday ? '今日訓練' : '歷史紀錄'}
-              </span>
+              <button
+                type="button"
+                onClick={() => setShowCalendar((v) => !v)}
+                aria-expanded={showCalendar}
+                className="inline-flex min-w-0 items-center gap-1 truncate rounded-full py-0.5 text-xs font-medium text-app-muted hover:text-app-ink tabular-nums"
+              >
+                <Calendar className="h-3.5 w-3.5 shrink-0 text-app-accent" />
+                <span className="truncate">
+                  {formatFriendlyDate(selectedDate)} · {isToday ? '今日訓練' : '歷史紀錄'}
+                </span>
+              </button>
               <div className="flex shrink-0 items-center gap-1">
                 <button
                   type="button"
@@ -154,6 +171,15 @@ export function WorkoutView({
             </div>
           </div>
         </div>
+
+        {showCalendar && (
+          <CalendarPopover
+            value={selectedDate}
+            markedDates={trainedDates}
+            onSelect={(d) => onChangeDate(d)}
+            onClose={() => setShowCalendar(false)}
+          />
+        )}
       </section>
 
       {/* 搜尋欄 + 兩排完全等高膠囊快篩（h-9 rounded-full） */}

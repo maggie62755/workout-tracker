@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import {
   Award,
+  Calendar,
   CalendarDays,
   Check,
   Minus,
@@ -20,6 +21,7 @@ import {
 } from '../constants';
 import { formatShortDate, getTodayStr, shiftDateStr } from '../utils/date';
 import { ExerciseImage } from './ExerciseImage';
+import { CalendarPopover } from './CalendarPopover';
 
 interface ProgressViewProps {
   exercises: Exercise[];
@@ -621,6 +623,7 @@ function EditLogModal({
   onDelete: (logId: string) => Promise<void>;
 }) {
   const [date, setDate] = useState(log.date);
+  const [showCalendar, setShowCalendar] = useState(false);
   const [weight, setWeight] = useState(String(log.weight));
   const [unit, setUnit] = useState(log.unit || 'kg');
   const [customUnitMode, setCustomUnitMode] = useState(!WEIGHT_UNITS.includes(log.unit));
@@ -686,23 +689,32 @@ function EditLogModal({
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-4 safe-bottom">
-          {/* 訓練日期 */}
+          {/* 訓練日期（點擊展開月曆） */}
           <div>
-            <label
-              htmlFor="edit-log-date"
-              className="mb-1.5 block text-xs font-semibold text-app-muted"
-            >
+            <label className="mb-1.5 block text-xs font-semibold text-app-muted">
               訓練日期
             </label>
-            <input
-              id="edit-log-date"
-              type="date"
-              value={date}
-              onChange={(e) => {
-                if (e.target.value) setDate(e.target.value);
-              }}
-              className="h-10 w-full rounded-panel bg-app-bg px-3 text-sm font-medium text-app-ink tabular-nums outline-none focus:ring-2 focus:ring-app-accent/40"
-            />
+            <button
+              type="button"
+              onClick={() => setShowCalendar((v) => !v)}
+              aria-expanded={showCalendar}
+              className="t-btn flex h-10 w-full items-center justify-between rounded-panel bg-app-bg px-3.5 text-sm font-semibold text-app-ink tabular-nums"
+            >
+              <span className="inline-flex items-center gap-2">
+                <Calendar className="h-4 w-4 text-app-accent" />
+                {date}
+              </span>
+              <span className="text-xs font-medium text-app-accent">
+                {showCalendar ? '收合月曆' : '選擇日期'}
+              </span>
+            </button>
+            {showCalendar && (
+              <CalendarPopover
+                value={date}
+                onSelect={(d) => setDate(d)}
+                onClose={() => setShowCalendar(false)}
+              />
+            )}
           </div>
 
           {/* 單位選擇 */}
