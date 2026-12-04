@@ -1,22 +1,23 @@
 import { useState } from 'react';
 import {
+  BookOpen,
   CheckCircle2,
+  ChevronDown,
   Cloud,
   CloudOff,
+  Code2,
   Download,
+  ExternalLink,
   Monitor,
   Moon,
-  Plus,
   RefreshCw,
   RotateCcw,
   Shield,
   Smartphone,
   Sun,
-  X,
 } from 'lucide-react';
 import type { AppSettings, Exercise, WorkoutLog } from '../types';
 import type { ThemeMode } from '../hooks/useTheme';
-import type { CustomOptions } from '../services/customOptions';
 import { isCloudConfigured, pingCloud, resetLocalDemoData } from '../services/api';
 
 interface SettingsViewProps {
@@ -25,13 +26,6 @@ interface SettingsViewProps {
   onChangeTheme: (mode: ThemeMode) => void;
   exercises: Exercise[];
   logs: WorkoutLog[];
-  muscleGroups: string[];
-  equipmentTypes: string[];
-  customOptions: CustomOptions;
-  onAddMuscleGroup: (name: string) => void;
-  onRemoveMuscleGroup: (name: string) => void;
-  onAddEquipment: (name: string) => void;
-  onRemoveEquipment: (name: string) => void;
   onSaveSettings: (next: AppSettings) => Promise<void>;
   onReload: () => Promise<void>;
 }
@@ -42,13 +36,6 @@ export function SettingsView({
   onChangeTheme,
   exercises,
   logs,
-  muscleGroups,
-  equipmentTypes,
-  customOptions,
-  onAddMuscleGroup,
-  onRemoveMuscleGroup,
-  onAddEquipment,
-  onRemoveEquipment,
   onSaveSettings,
   onReload,
 }: SettingsViewProps) {
@@ -57,14 +44,15 @@ export function SettingsView({
   const [usePrivatePhotoProxy, setUsePrivatePhotoProxy] = useState(
     settings.usePrivatePhotoProxy
   );
-  const [newMuscle, setNewMuscle] = useState('');
-  const [newEquipment, setNewEquipment] = useState('');
   const [testing, setTesting] = useState(false);
   const [statusMsg, setStatusMsg] = useState<{ type: 'ok' | 'err'; text: string } | null>(
     null
   );
 
   const cloudActive = isCloudConfigured(settings);
+  const [showGuide, setShowGuide] = useState(!cloudActive);
+
+  const GITHUB_REPO_URL = 'https://github.com/maggie62755/workout-tracker';
 
   const handleSaveAndTest = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -153,128 +141,6 @@ export function SettingsView({
               </button>
             );
           })}
-        </div>
-      </section>
-
-      {/* 自訂部位與器材清單管理 */}
-      <section className="space-y-4 rounded-card bg-app-surface p-4 shadow-ios">
-        <div>
-          <h3 className="text-sm font-bold text-app-ink">自訂部位與器材分類</h3>
-          <p className="mt-0.5 text-xs text-app-muted">
-            新增的項目會立刻出現在快篩列與新增動作選單中
-          </p>
-        </div>
-
-        {/* 身體部位 */}
-        <div>
-          <div className="mb-2 text-xs font-semibold text-app-muted">身體部位</div>
-          <div className="flex flex-wrap gap-1.5">
-            {muscleGroups.map((g) => {
-              const isCustom = customOptions.muscleGroups.includes(g);
-              return (
-                <span
-                  key={g}
-                  className={`inline-flex h-8 items-center gap-1 rounded-full px-3 text-xs font-semibold ${
-                    isCustom
-                      ? 'bg-app-accent-soft text-app-accent'
-                      : 'bg-app-bg text-app-ink'
-                  }`}
-                >
-                  {g}
-                  {isCustom && (
-                    <button
-                      type="button"
-                      onClick={() => onRemoveMuscleGroup(g)}
-                      aria-label={`移除自訂部位 ${g}`}
-                      className="ml-0.5 rounded-full p-0.5 hover:bg-app-accent/15"
-                    >
-                      <X className="h-3 w-3" />
-                    </button>
-                  )}
-                </span>
-              );
-            })}
-          </div>
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              if (!newMuscle.trim()) return;
-              onAddMuscleGroup(newMuscle);
-              setNewMuscle('');
-            }}
-            className="mt-2.5 flex gap-2"
-          >
-            <input
-              type="text"
-              value={newMuscle}
-              onChange={(e) => setNewMuscle(e.target.value)}
-              placeholder="新增部位（例如：臀、二頭、小腿）"
-              className="h-10 flex-1 rounded-panel bg-app-bg px-3 text-xs text-app-ink placeholder:text-app-muted outline-none focus:ring-2 focus:ring-app-accent/40"
-            />
-            <button
-              type="submit"
-              className="t-btn inline-flex h-10 shrink-0 items-center gap-1 rounded-full bg-app-accent px-4 text-xs font-semibold text-app-accent-ink"
-            >
-              <Plus className="h-3.5 w-3.5" />
-              新增
-            </button>
-          </form>
-        </div>
-
-        {/* 器材分類 */}
-        <div className="border-t border-app-line pt-3.5">
-          <div className="mb-2 text-xs font-semibold text-app-muted">器材分類</div>
-          <div className="flex flex-wrap gap-1.5">
-            {equipmentTypes.map((eq) => {
-              const isCustom = customOptions.equipmentTypes.includes(eq);
-              return (
-                <span
-                  key={eq}
-                  className={`inline-flex h-8 items-center gap-1 rounded-full px-3 text-xs font-semibold ${
-                    isCustom
-                      ? 'bg-app-accent-soft text-app-accent'
-                      : 'bg-app-bg text-app-ink'
-                  }`}
-                >
-                  {eq}
-                  {isCustom && (
-                    <button
-                      type="button"
-                      onClick={() => onRemoveEquipment(eq)}
-                      aria-label={`移除自訂器材 ${eq}`}
-                      className="ml-0.5 rounded-full p-0.5 hover:bg-app-accent/15"
-                    >
-                      <X className="h-3 w-3" />
-                    </button>
-                  )}
-                </span>
-              );
-            })}
-          </div>
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              if (!newEquipment.trim()) return;
-              onAddEquipment(newEquipment);
-              setNewEquipment('');
-            }}
-            className="mt-2.5 flex gap-2"
-          >
-            <input
-              type="text"
-              value={newEquipment}
-              onChange={(e) => setNewEquipment(e.target.value)}
-              placeholder="新增器材（例如：彈力帶、皮拉提斯床、TRX）"
-              className="h-10 flex-1 rounded-panel bg-app-bg px-3 text-xs text-app-ink placeholder:text-app-muted outline-none focus:ring-2 focus:ring-app-accent/40"
-            />
-            <button
-              type="submit"
-              className="t-btn inline-flex h-10 shrink-0 items-center gap-1 rounded-full bg-app-ink px-4 text-xs font-semibold text-app-bg"
-            >
-              <Plus className="h-3.5 w-3.5" />
-              新增
-            </button>
-          </form>
         </div>
       </section>
 
@@ -383,6 +249,110 @@ export function SettingsView({
           {testing ? '測試連線中...' : '儲存並測試連線'}
         </button>
       </form>
+
+      {/* Google Apps Script 新手建立教學（未連線預設展開，已連線可手動展開） */}
+      <section className="overflow-hidden rounded-card bg-app-surface shadow-ios">
+        <button
+          type="button"
+          onClick={() => setShowGuide((v) => !v)}
+          aria-expanded={showGuide}
+          className="flex w-full items-center justify-between gap-3 p-4 text-left"
+        >
+          <div className="flex items-center gap-2.5">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-app-accent-soft text-app-accent">
+              <BookOpen className="h-4 w-4" />
+            </div>
+            <div>
+              <div className="text-sm font-bold text-app-ink">
+                如何建立自己的 Google 資料庫？
+              </div>
+              <div className="text-xs text-app-muted">
+                免費 3 步驟設定 Apps Script · 資料 100% 存在自己帳號
+              </div>
+            </div>
+          </div>
+          <ChevronDown
+            className={`h-4 w-4 shrink-0 text-app-muted transition-transform duration-200 ${
+              showGuide ? 'rotate-180' : ''
+            }`}
+          />
+        </button>
+
+        {showGuide && (
+          <div className="space-y-3 border-t border-app-line px-4 pb-4 pt-3.5">
+            <ol className="list-decimal space-y-2 pl-4 text-xs leading-relaxed text-app-muted">
+              <li>
+                用電腦瀏覽器開一份空白{' '}
+                <a
+                  href="https://sheets.google.com"
+                  target="_blank"
+                  rel="noreferrer"
+                  className="font-semibold text-app-accent underline underline-offset-2"
+                >
+                  Google Sheets
+                </a>
+                ，點上方「擴充功能 → Apps Script」，貼上本專案的{' '}
+                <code className="rounded bg-app-bg px-1 py-0.5 font-mono text-[11px] text-app-ink">
+                  Code.gs
+                </code>
+                。
+              </li>
+              <li>
+                把程式碼最上方的{' '}
+                <code className="rounded bg-app-bg px-1 py-0.5 font-mono text-[11px] text-app-ink">
+                  API_KEY
+                </code>{' '}
+                改成自己設定的密碼，存檔後執行一次{' '}
+                <code className="rounded bg-app-bg px-1 py-0.5 font-mono text-[11px] text-app-ink">
+                  setupProject
+                </code>{' '}
+                並完成授權（會自動建立試算表分頁與 Drive 照片資料夾）。
+              </li>
+              <li>
+                點右上角「部署 → 新增部署作業 → 網頁應用程式」（執行身分選「我」、存取權限選「所有人」），複製產生的{' '}
+                <code className="rounded bg-app-bg px-1 py-0.5 font-mono text-[11px] text-app-ink">
+                  /exec
+                </code>{' '}
+                網址貼回上方即可連線！
+              </li>
+            </ol>
+
+            <div className="grid grid-cols-1 gap-2 pt-1 sm:grid-cols-2">
+              <a
+                href={`${GITHUB_REPO_URL}#readme`}
+                target="_blank"
+                rel="noreferrer"
+                className="t-btn flex h-10 items-center justify-center gap-1.5 rounded-full bg-app-accent px-4 text-xs font-semibold text-app-accent-ink shadow-ios-sm"
+              >
+                <BookOpen className="h-3.5 w-3.5" />
+                完整圖文教學 (GitHub)
+                <ExternalLink className="h-3 w-3 opacity-80" />
+              </a>
+              <a
+                href={`${GITHUB_REPO_URL}/blob/main/gas/Code.gs`}
+                target="_blank"
+                rel="noreferrer"
+                className="t-btn flex h-10 items-center justify-center gap-1.5 rounded-full bg-app-bg px-4 text-xs font-semibold text-app-ink"
+              >
+                <Code2 className="h-3.5 w-3.5 text-app-accent" />
+                複製 Code.gs 程式碼
+                <ExternalLink className="h-3 w-3 opacity-60" />
+              </a>
+            </div>
+
+            <a
+              href={`${GITHUB_REPO_URL}/blob/main/docs/IPHONE_SHORTCUTS.md`}
+              target="_blank"
+              rel="noreferrer"
+              className="t-btn flex h-9 w-full items-center justify-center gap-1.5 rounded-full bg-app-bg px-4 text-xs font-medium text-app-muted hover:text-app-ink"
+            >
+              <Smartphone className="h-3.5 w-3.5" />
+              選配：iPhone 捷徑設定指南
+              <ExternalLink className="h-3 w-3 opacity-60" />
+            </a>
+          </div>
+        )}
+      </section>
 
       {/* iPhone PWA 提示 */}
       <div className="rounded-card bg-app-surface p-4 shadow-ios">

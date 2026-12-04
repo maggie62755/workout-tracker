@@ -31,7 +31,7 @@
 3. 點 **「部署」**，複製產生的 **網頁應用程式 URL**（結尾為 `/exec`）。
 
 ### 步驟 3：用手機打開網頁、加入主畫面
-> 👉 **網頁網址**：部署 GitHub Pages 後請將這裡換成你的網址，或直接 **Fork 本專案 → Settings → Pages → Source 選 `GitHub Actions`** 就能擁有自己的專屬網址！
+> 👉 **立即使用網址**：**[https://maggie62755.github.io/workout-tracker/](https://maggie62755.github.io/workout-tracker/)**（直接連你**自己的** Google Sheet，資料完全各自獨立；或 **Fork 本專案 → Settings → Pages → Source 選 `GitHub Actions`** 就能擁有自己的專屬網址！）
 
 1. 在 iPhone 用 **Safari** 打開網頁網址。
 2. **先按底部「分享」→「加入主畫面」**（建議先加入再設定，之後就永遠不用重填）。

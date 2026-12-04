@@ -105,8 +105,15 @@ export default function App() {
       const val = raw.trim();
       if (!val) return;
       setCustomOptions((prev) => {
-        if (prev.muscleGroups.includes(val)) return prev;
-        const next = { ...prev, muscleGroups: [...prev.muscleGroups, val] };
+        const nextHidden = prev.hiddenMuscleGroups.filter((item) => item !== val);
+        const nextCustom = prev.muscleGroups.includes(val)
+          ? prev.muscleGroups
+          : [...prev.muscleGroups, val];
+        const next = {
+          ...prev,
+          muscleGroups: nextCustom,
+          hiddenMuscleGroups: nextHidden,
+        };
         saveCustomOptions(next);
         return next;
       });
@@ -118,14 +125,19 @@ export default function App() {
   const handleRemoveCustomMuscleGroup = useCallback(
     (val: string) => {
       setCustomOptions((prev) => {
+        const nextCustom = prev.muscleGroups.filter((item) => item !== val);
+        const nextHidden = prev.hiddenMuscleGroups.includes(val)
+          ? prev.hiddenMuscleGroups
+          : [...prev.hiddenMuscleGroups, val];
         const next = {
           ...prev,
-          muscleGroups: prev.muscleGroups.filter((item) => item !== val),
+          muscleGroups: nextCustom,
+          hiddenMuscleGroups: nextHidden,
         };
         saveCustomOptions(next);
         return next;
       });
-      showToast(`已移除自訂部位「${val}」`);
+      showToast(`已移除部位「${val}」`);
     },
     [showToast]
   );
@@ -135,8 +147,15 @@ export default function App() {
       const val = raw.trim();
       if (!val) return;
       setCustomOptions((prev) => {
-        if (prev.equipmentTypes.includes(val)) return prev;
-        const next = { ...prev, equipmentTypes: [...prev.equipmentTypes, val] };
+        const nextHidden = prev.hiddenEquipmentTypes.filter((item) => item !== val);
+        const nextCustom = prev.equipmentTypes.includes(val)
+          ? prev.equipmentTypes
+          : [...prev.equipmentTypes, val];
+        const next = {
+          ...prev,
+          equipmentTypes: nextCustom,
+          hiddenEquipmentTypes: nextHidden,
+        };
         saveCustomOptions(next);
         return next;
       });
@@ -148,17 +167,34 @@ export default function App() {
   const handleRemoveCustomEquipment = useCallback(
     (val: string) => {
       setCustomOptions((prev) => {
+        const nextCustom = prev.equipmentTypes.filter((item) => item !== val);
+        const nextHidden = prev.hiddenEquipmentTypes.includes(val)
+          ? prev.hiddenEquipmentTypes
+          : [...prev.hiddenEquipmentTypes, val];
         const next = {
           ...prev,
-          equipmentTypes: prev.equipmentTypes.filter((item) => item !== val),
+          equipmentTypes: nextCustom,
+          hiddenEquipmentTypes: nextHidden,
         };
         saveCustomOptions(next);
         return next;
       });
-      showToast(`已移除自訂器材「${val}」`);
+      showToast(`已移除器材「${val}」`);
     },
     [showToast]
   );
+
+  const handleResetCustomOptions = useCallback(() => {
+    const empty: CustomOptions = {
+      muscleGroups: [],
+      equipmentTypes: [],
+      hiddenMuscleGroups: [],
+      hiddenEquipmentTypes: [],
+    };
+    saveCustomOptions(empty);
+    setCustomOptions(empty);
+    showToast('已恢復預設部位與器材清單');
+  }, [showToast]);
 
   const handleSaveSettings = async (next: AppSettings) => {
     saveSettings(next);
@@ -350,6 +386,11 @@ export default function App() {
             exercises={exercises}
             muscleGroups={muscleGroups}
             equipmentTypes={equipmentTypes}
+            onAddMuscleGroup={handleAddCustomMuscleGroup}
+            onRemoveMuscleGroup={handleRemoveCustomMuscleGroup}
+            onAddEquipment={handleAddCustomEquipment}
+            onRemoveEquipment={handleRemoveCustomEquipment}
+            onResetCategories={handleResetCustomOptions}
             settings={settings}
             onAddNew={() => {
               setEditingExercise(null);
@@ -380,13 +421,6 @@ export default function App() {
             onChangeTheme={setThemeMode}
             exercises={exercises}
             logs={logs}
-            muscleGroups={muscleGroups}
-            equipmentTypes={equipmentTypes}
-            customOptions={customOptions}
-            onAddMuscleGroup={handleAddCustomMuscleGroup}
-            onRemoveMuscleGroup={handleRemoveCustomMuscleGroup}
-            onAddEquipment={handleAddCustomEquipment}
-            onRemoveEquipment={handleRemoveCustomEquipment}
             onSaveSettings={handleSaveSettings}
             onReload={() => loadData(settings)}
           />

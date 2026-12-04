@@ -6,6 +6,8 @@ const CUSTOM_OPTIONS_KEY = 'wt_custom_options_v1';
 export interface CustomOptions {
   muscleGroups: string[];
   equipmentTypes: string[];
+  hiddenMuscleGroups: string[];
+  hiddenEquipmentTypes: string[];
 }
 
 export function loadCustomOptions(): CustomOptions {
@@ -20,12 +22,23 @@ export function loadCustomOptions(): CustomOptions {
         equipmentTypes: Array.isArray(parsed.equipmentTypes)
           ? parsed.equipmentTypes.map((v: unknown) => String(v).trim()).filter(Boolean)
           : [],
+        hiddenMuscleGroups: Array.isArray(parsed.hiddenMuscleGroups)
+          ? parsed.hiddenMuscleGroups.map((v: unknown) => String(v).trim()).filter(Boolean)
+          : [],
+        hiddenEquipmentTypes: Array.isArray(parsed.hiddenEquipmentTypes)
+          ? parsed.hiddenEquipmentTypes.map((v: unknown) => String(v).trim()).filter(Boolean)
+          : [],
       };
     }
   } catch {
     // ignore
   }
-  return { muscleGroups: [], equipmentTypes: [] };
+  return {
+    muscleGroups: [],
+    equipmentTypes: [],
+    hiddenMuscleGroups: [],
+    hiddenEquipmentTypes: [],
+  };
 }
 
 export function saveCustomOptions(options: CustomOptions): void {
@@ -33,21 +46,24 @@ export function saveCustomOptions(options: CustomOptions): void {
 }
 
 /**
- * 合併「內建清單 + 使用者本機自訂 + Google Sheet 既有動作出現過的分類」
+ * 合併「內建清單（扣除已隱藏） + 使用者本機自訂 + Google Sheet 既有動作出現過的分類」
  * 自動去重，並把「其他」固定排在最後面讓版面更整齊。
  */
 export function buildMergedList(
   defaults: readonly string[],
   customs: string[],
+  hidden: string[],
   fromExercises: string[]
 ): string[] {
+  const hiddenSet = new Set(hidden);
   const seen = new Set<string>();
   const normal: string[] = [];
   let hasOther = false;
 
-  const pushItem = (raw: string) => {
+  const pushItem = (raw: string, respectHidden: boolean) => {
     const val = raw.trim();
     if (!val) return;
+    if (respectHidden && hiddenSet.has(val)) return;
     if (val === '其他') {
       hasOther = true;
       return;
@@ -58,9 +74,9 @@ export function buildMergedList(
     }
   };
 
-  defaults.forEach(pushItem);
-  customs.forEach(pushItem);
-  fromExercises.forEach(pushItem);
+  defaults.forEach((v) => pushItem(v, true));
+  customs.forEach((v) => pushItem(v, false));
+  fromExercises.forEach((v) => pushItem(v, true));
 
   if (hasOther) normal.push('其他');
   return normal;
@@ -74,11 +90,13 @@ export function getMergedOptions(
     muscleGroups: buildMergedList(
       MUSCLE_GROUPS,
       customs.muscleGroups,
+      customs.hiddenMuscleGroups,
       exercises.map((e) => e.muscle_group || '')
     ),
     equipmentTypes: buildMergedList(
       EQUIPMENT_TYPES,
       customs.equipmentTypes,
+      customs.hiddenEquipmentTypes,
       exercises.map((e) => e.equipment || '')
     ),
   };

@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Pencil, Plus, Search } from 'lucide-react';
+import { Pencil, Plus, RotateCcw, Search, SlidersHorizontal, X } from 'lucide-react';
 import type { AppSettings, Exercise } from '../types';
 import { ExerciseImage } from './ExerciseImage';
 
@@ -7,6 +7,11 @@ interface LibraryViewProps {
   exercises: Exercise[];
   muscleGroups: string[];
   equipmentTypes: string[];
+  onAddMuscleGroup: (name: string) => void;
+  onRemoveMuscleGroup: (name: string) => void;
+  onAddEquipment: (name: string) => void;
+  onRemoveEquipment: (name: string) => void;
+  onResetCategories: () => void;
   settings: AppSettings;
   onAddNew: () => void;
   onEdit: (exercise: Exercise) => void;
@@ -16,6 +21,11 @@ export function LibraryView({
   exercises,
   muscleGroups,
   equipmentTypes,
+  onAddMuscleGroup,
+  onRemoveMuscleGroup,
+  onAddEquipment,
+  onRemoveEquipment,
+  onResetCategories,
   settings,
   onAddNew,
   onEdit,
@@ -23,6 +33,9 @@ export function LibraryView({
   const [query, setQuery] = useState('');
   const [groupFilter, setGroupFilter] = useState('全部');
   const [equipmentFilter, setEquipmentFilter] = useState('全部器材');
+  const [managingCategories, setManagingCategories] = useState(false);
+  const [newMuscle, setNewMuscle] = useState('');
+  const [newEquipment, setNewEquipment] = useState('');
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -44,19 +57,161 @@ export function LibraryView({
 
   return (
     <div className="space-y-4 pb-28">
-      <div className="flex items-center justify-between gap-3">
-        <p className="text-xs font-medium text-app-muted">
-          共 {exercises.length} 項器材 · 點選可換照片或修改備註
+      <div className="flex items-center justify-between gap-2">
+        <p className="min-w-0 truncate text-xs font-medium text-app-muted">
+          共 {exercises.length} 項器材
         </p>
-        <button
-          type="button"
-          onClick={onAddNew}
-          className="t-btn inline-flex h-10 shrink-0 items-center gap-1.5 rounded-full bg-app-accent px-4 text-sm font-semibold text-app-accent-ink shadow-ios-sm"
-        >
-          <Plus className="h-4 w-4" />
-          新增器材
-        </button>
+        <div className="flex shrink-0 items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setManagingCategories((v) => !v)}
+            aria-expanded={managingCategories}
+            className={`t-btn inline-flex h-10 items-center gap-1.5 rounded-full px-3.5 text-xs font-semibold shadow-ios-sm ${
+              managingCategories
+                ? 'bg-app-ink text-app-bg'
+                : 'bg-app-surface text-app-ink'
+            }`}
+          >
+            <SlidersHorizontal className="h-3.5 w-3.5" />
+            {managingCategories ? '完成分類' : '管理分類'}
+          </button>
+          <button
+            type="button"
+            onClick={onAddNew}
+            className="t-btn inline-flex h-10 items-center gap-1.5 rounded-full bg-app-accent px-4 text-xs font-semibold text-app-accent-ink shadow-ios-sm"
+          >
+            <Plus className="h-4 w-4" />
+            新增器材
+          </button>
+        </div>
       </div>
+
+      {/* 部位與器材分類管理卡片（可新增與刪除） */}
+      {managingCategories && (
+        <section className="space-y-4 rounded-card bg-app-surface p-4 shadow-ios">
+          <div className="flex items-center justify-between">
+            <div>
+              <h3 className="text-sm font-bold text-app-ink">編輯部位與器材分類</h3>
+              <p className="text-[11px] text-app-muted">
+                點標籤上的 × 可移除，或在下方輸入新增項目
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={onResetCategories}
+              className="t-btn inline-flex items-center gap-1 rounded-full bg-app-bg px-2.5 py-1 text-[11px] font-semibold text-app-muted hover:text-app-ink"
+              title="恢復預設部位與器材列表"
+            >
+              <RotateCcw className="h-3 w-3" />
+              恢復預設
+            </button>
+          </div>
+
+          {/* 身體部位 */}
+          <div>
+            <div className="mb-2 text-xs font-semibold text-app-muted">身體部位</div>
+            <div className="flex flex-wrap gap-1.5">
+              {muscleGroups.map((g) => (
+                <span
+                  key={g}
+                  className="inline-flex h-8 items-center gap-1 rounded-full bg-app-bg pl-3 pr-1.5 text-xs font-semibold text-app-ink"
+                >
+                  {g}
+                  {muscleGroups.length > 1 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onRemoveMuscleGroup(g);
+                        if (groupFilter === g) setGroupFilter('全部');
+                      }}
+                      aria-label={`刪除部位 ${g}`}
+                      className="flex h-5 w-5 items-center justify-center rounded-full text-app-muted hover:bg-app-danger-soft hover:text-app-danger"
+                    >
+                      <X className="h-3 w-3" />
+                    </button>
+                  )}
+                </span>
+              ))}
+            </div>
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (!newMuscle.trim()) return;
+                onAddMuscleGroup(newMuscle);
+                setNewMuscle('');
+              }}
+              className="mt-2.5 flex gap-2"
+            >
+              <input
+                type="text"
+                value={newMuscle}
+                onChange={(e) => setNewMuscle(e.target.value)}
+                placeholder="新增部位（例如：臀、二頭、小腿）"
+                className="h-10 flex-1 rounded-panel bg-app-bg px-3 text-xs text-app-ink placeholder:text-app-muted outline-none focus:ring-2 focus:ring-app-accent/40"
+              />
+              <button
+                type="submit"
+                className="t-btn inline-flex h-10 shrink-0 items-center gap-1 rounded-full bg-app-accent px-4 text-xs font-semibold text-app-accent-ink"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                新增
+              </button>
+            </form>
+          </div>
+
+          {/* 器材分類 */}
+          <div className="border-t border-app-line pt-3.5">
+            <div className="mb-2 text-xs font-semibold text-app-muted">器材分類</div>
+            <div className="flex flex-wrap gap-1.5">
+              {equipmentTypes.map((eq) => (
+                <span
+                  key={eq}
+                  className="inline-flex h-8 items-center gap-1 rounded-full bg-app-bg pl-3 pr-1.5 text-xs font-semibold text-app-ink"
+                >
+                  {eq}
+                  {equipmentTypes.length > 1 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onRemoveEquipment(eq);
+                        if (equipmentFilter === eq) setEquipmentFilter('全部器材');
+                      }}
+                      aria-label={`刪除器材 ${eq}`}
+                      className="flex h-5 w-5 items-center justify-center rounded-full text-app-muted hover:bg-app-danger-soft hover:text-app-danger"
+                    >
+                      <X className="h-3 w-3" />
+                    </button>
+                  )}
+                </span>
+              ))}
+            </div>
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (!newEquipment.trim()) return;
+                onAddEquipment(newEquipment);
+                setNewEquipment('');
+              }}
+              className="mt-2.5 flex gap-2"
+            >
+              <input
+                type="text"
+                value={newEquipment}
+                onChange={(e) => setNewEquipment(e.target.value)}
+                placeholder="新增器材（例如：彈力帶、皮拉提斯床、TRX）"
+                className="h-10 flex-1 rounded-panel bg-app-bg px-3 text-xs text-app-ink placeholder:text-app-muted outline-none focus:ring-2 focus:ring-app-accent/40"
+              />
+              <button
+                type="submit"
+                className="t-btn inline-flex h-10 shrink-0 items-center gap-1 rounded-full bg-app-ink px-4 text-xs font-semibold text-app-bg"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                新增
+              </button>
+            </form>
+          </div>
+        </section>
+      )}
 
       <div className="space-y-2.5">
         <div className="relative">
