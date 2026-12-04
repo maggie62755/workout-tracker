@@ -664,11 +664,11 @@ function EditLogModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-black/55 pt-[max(3.25rem,calc(env(safe-area-inset-top)+0.75rem))] backdrop-blur-sm sm:items-center sm:p-4"
+      className="modal-backdrop z-50 flex items-end justify-center bg-black/55 backdrop-blur-sm sm:items-center sm:p-4"
       onClick={onClose}
     >
       <div
-        className="flex max-h-full w-full max-w-md flex-col overflow-hidden rounded-t-[26px] bg-app-surface shadow-2xl sm:max-h-[88dvh] sm:rounded-[26px]"
+        className="modal-sheet flex w-full max-w-md flex-col overflow-hidden rounded-t-[26px] bg-app-surface shadow-2xl sm:rounded-[26px]"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="shrink-0 border-b border-app-line px-5 pb-3 pt-2.5">
@@ -694,7 +694,7 @@ function EditLogModal({
         <form
           id="edit-log-form"
           onSubmit={handleSubmit}
-          className="flex-1 space-y-4 overflow-y-auto px-5 py-4"
+          className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain px-5 py-4"
         >
           {/* 訓練日期（點擊展開月曆） */}
           <div>

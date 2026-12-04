@@ -106,7 +106,31 @@
 }
 
 .safe-bottom {
-  padding-bottom: max(0.65rem, env(safe-area-inset-bottom));
+  padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
+}
+
+/* iPhone 真機 Bottom Sheet 安全區與動態視窗高度（避免被動態島吃掉或撐出畫面） */
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  height: 100vh;
+  height: 100dvh;
+  padding-top: max(4.25rem, calc(env(safe-area-inset-top) + 1rem));
+}
+
+.modal-sheet {
+  max-height: calc(100vh - max(4.25rem, calc(env(safe-area-inset-top) + 1rem)));
+  max-height: calc(100dvh - max(4.25rem, calc(env(safe-area-inset-top) + 1rem)));
+}
+
+@media (min-width: 640px) {
+  .modal-backdrop {
+    padding-top: 1rem;
+  }
+
+  .modal-sheet {
+    max-height: 88dvh;
+  }
 }
 
 .no-scrollbar::-webkit-scrollbar {

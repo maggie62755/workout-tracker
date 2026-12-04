@@ -160,11 +160,11 @@ export function QuickLogModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-black/55 pt-[max(3.25rem,calc(env(safe-area-inset-top)+0.75rem))] backdrop-blur-sm sm:items-center sm:p-4"
+      className="modal-backdrop z-50 flex items-end justify-center bg-black/55 backdrop-blur-sm sm:items-center sm:p-4"
       onClick={onClose}
     >
       <div
-        className="flex max-h-full w-full max-w-lg flex-col overflow-hidden rounded-t-[26px] bg-app-surface shadow-2xl sm:max-h-[88dvh] sm:rounded-[26px]"
+        className="modal-sheet flex w-full max-w-lg flex-col overflow-hidden rounded-t-[26px] bg-app-surface shadow-2xl sm:rounded-[26px]"
         onClick={(e) => e.stopPropagation()}
       >
         {/* 1. 固定頂部列：精簡橫排縮圖＋名稱＋永遠好按的 X（絕不撞動態島） */}
@@ -275,7 +275,7 @@ export function QuickLogModal({
         <form
           id="quick-log-form"
           onSubmit={handleSubmit}
-          className="flex-1 space-y-3 overflow-y-auto px-4 py-3.5"
+          className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain px-4 py-3"
         >
           {/* 上次訓練參考（緊湊橫向一列） */}
           {lastSession && (
