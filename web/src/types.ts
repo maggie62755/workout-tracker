@@ -9,6 +9,13 @@ export interface Exercise {
   notes: string;
   created_at: string;
   active: boolean;
+  /**
+   * 重量級距設定（選填）：
+   * ''            -> 自動（依單位與器材類型）
+   * 'step:5'      -> 固定每格 5
+   * 'list:9,14,20'-> 自訂數值清單（例如插銷機的配重片）
+   */
+  weight_scale?: string;
 }
 
 export interface WorkoutLog {

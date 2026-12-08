@@ -4,7 +4,6 @@ import {
   Calendar,
   CalendarDays,
   Check,
-  Minus,
   Pencil,
   Plus,
   Trash2,
@@ -14,14 +13,14 @@ import {
 import type { AppSettings, Exercise, WorkoutLog } from '../types';
 import {
   formatWeight,
-  getAdjacentWeights,
-  getUnitStep,
-  REPS_QUICK_OPTIONS,
+  getEffectiveScale,
   WEIGHT_UNITS,
+  type WeightScale,
 } from '../constants';
 import { formatShortDate, getTodayStr, shiftDateStr } from '../utils/date';
 import { ExerciseImage } from './ExerciseImage';
 import { CalendarPopover } from './CalendarPopover';
+import { WeightRepsPicker } from './WeightRepsPicker';
 
 interface ProgressViewProps {
   exercises: Exercise[];
@@ -586,7 +585,7 @@ export function ProgressView({
       {editingLog && (
         <EditLogModal
           log={editingLog}
-          equipment={exerciseMap.get(editingLog.exercise_id)?.equipment || ''}
+          exercise={exerciseMap.get(editingLog.exercise_id) || null}
           onClose={() => setEditingLog(null)}
           onSave={async (input) => {
             await onUpdateLog(input);
@@ -604,13 +603,13 @@ export function ProgressView({
 
 function EditLogModal({
   log,
-  equipment,
+  exercise,
   onClose,
   onSave,
   onDelete,
 }: {
   log: WorkoutLog;
-  equipment: string;
+  exercise: Exercise | null;
   onClose: () => void;
   onSave: (input: {
     log_id: string;
@@ -631,18 +630,9 @@ function EditLogModal({
   const [notes, setNotes] = useState(log.notes || '');
   const [saving, setSaving] = useState(false);
 
-  const step = getUnitStep(unit, equipment);
-  const quickWeights = getAdjacentWeights(parseFloat(weight), unit, equipment);
-
-  const adjustWeight = (delta: number) => {
-    const curr = parseFloat(weight) || 0;
-    setWeight(String(Math.max(0, Math.round((curr + delta) * 100) / 100)));
-  };
-
-  const adjustReps = (delta: number) => {
-    const curr = parseInt(reps, 10) || 0;
-    setReps(String(Math.max(1, curr + delta)));
-  };
+  const equipment = exercise?.equipment || '';
+  // 器材已被刪除（找不到）時，退回自動級距
+  const scale: WeightScale = exercise ? getEffectiveScale(exercise, unit) : { mode: 'auto' };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -763,99 +753,15 @@ function EditLogModal({
             )}
           </div>
 
-          {/* 左右兩欄重量 & 次數 */}
-          <div className="grid grid-cols-2 gap-3">
-            <div className="rounded-panel bg-app-bg p-3">
-              <div className="mb-2 text-center text-xs font-medium text-app-muted">
-                重量（{unit}）
-              </div>
-              <div className="flex items-center justify-between gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => adjustWeight(-step)}
-                  className="t-btn flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-app-surface text-app-ink shadow-ios-sm"
-                >
-                  <Minus className="h-4 w-4" />
-                </button>
-                <input
-                  type="number"
-                  inputMode="decimal"
-                  step="any"
-                  value={weight}
-                  onChange={(e) => setWeight(e.target.value)}
-                  className="w-full bg-transparent text-center tabular-nums text-2xl font-bold text-app-ink outline-none"
-                />
-                <button
-                  type="button"
-                  onClick={() => adjustWeight(step)}
-                  className="t-btn flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-app-surface text-app-ink shadow-ios-sm"
-                >
-                  <Plus className="h-4 w-4" />
-                </button>
-              </div>
-              <div className="mt-1.5 flex justify-center gap-1">
-                {quickWeights.map((preset) => (
-                  <button
-                    key={preset}
-                    type="button"
-                    onClick={() => setWeight(String(preset))}
-                    className={`rounded-full px-2 py-0.5 text-xs font-semibold tabular-nums ${
-                      Number(weight) === preset && weight !== ''
-                        ? 'bg-app-ink text-app-bg'
-                        : 'bg-app-surface text-app-muted'
-                    }`}
-                  >
-                    {unit === '徒手' ? (preset === 0 ? '徒手' : `+${preset}`) : preset}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div className="rounded-panel bg-app-bg p-3">
-              <div className="mb-2 text-center text-xs font-medium text-app-muted">
-                次數（Reps）
-              </div>
-              <div className="flex items-center justify-between gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => adjustReps(-1)}
-                  className="t-btn flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-app-surface text-app-ink shadow-ios-sm"
-                >
-                  <Minus className="h-4 w-4" />
-                </button>
-                <input
-                  type="number"
-                  inputMode="numeric"
-                  value={reps}
-                  onChange={(e) => setReps(e.target.value)}
-                  className="w-full bg-transparent text-center tabular-nums text-2xl font-bold text-app-ink outline-none"
-                />
-                <button
-                  type="button"
-                  onClick={() => adjustReps(1)}
-                  className="t-btn flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-app-surface text-app-ink shadow-ios-sm"
-                >
-                  <Plus className="h-4 w-4" />
-                </button>
-              </div>
-              <div className="mt-1.5 flex justify-center gap-1">
-                {REPS_QUICK_OPTIONS.map((preset) => (
-                  <button
-                    key={preset}
-                    type="button"
-                    onClick={() => setReps(String(preset))}
-                    className={`rounded-full px-2 py-0.5 text-xs font-semibold tabular-nums ${
-                      reps === String(preset)
-                        ? 'bg-app-ink text-app-bg'
-                        : 'bg-app-surface text-app-muted'
-                    }`}
-                  >
-                    {preset}
-                  </button>
-                ))}
-              </div>
-            </div>
-          </div>
+          <WeightRepsPicker
+            weight={weight}
+            onWeightChange={setWeight}
+            reps={reps}
+            onRepsChange={setReps}
+            unit={unit}
+            equipment={equipment}
+            scale={scale}
+          />
 
           <input
             type="text"

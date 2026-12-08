@@ -293,6 +293,7 @@ export default function App() {
     muscle_group: string;
     equipment: string;
     default_unit: string;
+    weight_scale: string;
     notes: string;
     photo_base64?: string;
   }) => {
@@ -303,6 +304,7 @@ export default function App() {
         muscle_group: input.muscle_group,
         equipment: input.equipment,
         default_unit: input.default_unit,
+        weight_scale: input.weight_scale,
         notes: input.notes,
         photo_base64: input.photo_base64,
       });

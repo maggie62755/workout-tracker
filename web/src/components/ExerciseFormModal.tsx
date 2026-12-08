@@ -1,9 +1,31 @@
 import { useRef, useState } from 'react';
 import { Camera, ImagePlus, Plus, Trash2, X } from 'lucide-react';
 import type { AppSettings, Exercise } from '../types';
-import { WEIGHT_UNITS } from '../constants';
+import {
+  getUnitStep,
+  parseCustomWeightValues,
+  parseWeightScale,
+  serializeWeightScale,
+  WEIGHT_UNITS,
+  type WeightScale,
+} from '../constants';
 import { compressImageToDataUrl } from '../utils/image';
 import { ExerciseImage } from './ExerciseImage';
+
+/** 選項超過這個數量時先收合，點「更多」才展開全部 */
+const CHIP_COLLAPSE_LIMIT = 8;
+
+/** 收合時只顯示前幾個，但目前選取的項目一定保持可見 */
+function getVisibleChips(all: string[], selected: string, expanded: boolean) {
+  if (expanded || all.length <= CHIP_COLLAPSE_LIMIT) {
+    return { visible: all, hiddenCount: 0 };
+  }
+  const visible = all.slice(0, CHIP_COLLAPSE_LIMIT);
+  if (selected && all.includes(selected) && !visible.includes(selected)) {
+    visible[visible.length - 1] = selected;
+  }
+  return { visible, hiddenCount: all.length - visible.length };
+}
 
 interface ExerciseFormModalProps {
   initial?: Exercise | null;
@@ -19,6 +41,7 @@ interface ExerciseFormModalProps {
     muscle_group: string;
     equipment: string;
     default_unit: string;
+    weight_scale: string;
     notes: string;
     photo_base64?: string;
   }) => Promise<void>;
@@ -46,10 +69,20 @@ export function ExerciseFormModal({
   const [addingMuscle, setAddingMuscle] = useState(false);
   const [newMuscleInput, setNewMuscleInput] = useState('');
   const [addingEquipment, setAddingEquipment] = useState(false);
+  const [showAllMuscles, setShowAllMuscles] = useState(false);
+  const [showAllEquipment, setShowAllEquipment] = useState(false);
   const [newEquipmentInput, setNewEquipmentInput] = useState('');
   const [defaultUnit, setDefaultUnit] = useState(initial?.default_unit || 'kg');
   const [customUnitMode, setCustomUnitMode] = useState(
     Boolean(initial?.default_unit && !WEIGHT_UNITS.includes(initial.default_unit))
+  );
+  const initialScale = parseWeightScale(initial?.weight_scale);
+  const [scaleMode, setScaleMode] = useState<WeightScale['mode']>(initialScale.mode);
+  const [stepInput, setStepInput] = useState(
+    initialScale.mode === 'step' ? String(initialScale.step) : ''
+  );
+  const [listInput, setListInput] = useState(
+    initialScale.mode === 'list' ? initialScale.values.join(', ') : ''
   );
   const [notes, setNotes] = useState(initial?.notes || '');
   const [photoPreview, setPhotoPreview] = useState<string>('');
@@ -57,6 +90,12 @@ export function ExerciseFormModal({
   const [processingImg, setProcessingImg] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+
+  const muscleChips = getVisibleChips(muscleGroups, muscleGroup, showAllMuscles);
+  const equipmentChips = getVisibleChips(equipmentTypes, equipment, showAllEquipment);
+  // 「收合」按鈕只在真的超過上限時才有意義
+  const canCollapseMuscles = muscleGroups.length > CHIP_COLLAPSE_LIMIT;
+  const canCollapseEquipment = equipmentTypes.length > CHIP_COLLAPSE_LIMIT;
 
   const cameraInputRef = useRef<HTMLInputElement>(null);
   const galleryInputRef = useRef<HTMLInputElement>(null);
@@ -84,6 +123,22 @@ export function ExerciseFormModal({
       setError('請輸入器材或動作名稱');
       return;
     }
+    let scale: WeightScale = { mode: 'auto' };
+    if (scaleMode === 'step') {
+      const step = Number(stepInput);
+      if (!Number.isFinite(step) || step <= 0) {
+        setError('請選擇或輸入每格的級距（大於 0 的數字）');
+        return;
+      }
+      scale = { mode: 'step', step };
+    } else if (scaleMode === 'list') {
+      const values = parseCustomWeightValues(listInput);
+      if (values.length < 2) {
+        setError('自訂刻度至少需要 2 個數值，例如：9, 14, 20, 27');
+        return;
+      }
+      scale = { mode: 'list', values };
+    }
     setError('');
     setSaving(true);
     try {
@@ -93,6 +148,7 @@ export function ExerciseFormModal({
         muscle_group: muscleGroup,
         equipment,
         default_unit: defaultUnit.trim() || 'kg',
+        weight_scale: serializeWeightScale(scale),
         notes: notes.trim(),
         photo_base64: photoBase64 || undefined,
       });
@@ -280,7 +336,7 @@ export function ExerciseFormModal({
               </div>
             )}
             <div className="flex flex-wrap gap-1.5">
-              {muscleGroups.map((group) => (
+              {muscleChips.visible.map((group) => (
                 <button
                   key={group}
                   type="button"
@@ -294,6 +350,16 @@ export function ExerciseFormModal({
                   {group}
                 </button>
               ))}
+              {(muscleChips.hiddenCount > 0 || (showAllMuscles && canCollapseMuscles)) && (
+                <button
+                  type="button"
+                  onClick={() => setShowAllMuscles((v) => !v)}
+                  aria-expanded={showAllMuscles}
+                  className="t-btn inline-flex h-9 items-center rounded-full border border-dashed border-app-line-strong px-3.5 text-xs font-semibold text-app-accent"
+                >
+                  {showAllMuscles ? '收合' : `更多 +${muscleChips.hiddenCount}`}
+                </button>
+              )}
             </div>
           </div>
 
@@ -348,7 +414,7 @@ export function ExerciseFormModal({
               </div>
             )}
             <div className="flex flex-wrap gap-1.5">
-              {equipmentTypes.map((eq) => (
+              {equipmentChips.visible.map((eq) => (
                 <button
                   key={eq}
                   type="button"
@@ -362,6 +428,16 @@ export function ExerciseFormModal({
                   {eq}
                 </button>
               ))}
+              {(equipmentChips.hiddenCount > 0 || (showAllEquipment && canCollapseEquipment)) && (
+                <button
+                  type="button"
+                  onClick={() => setShowAllEquipment((v) => !v)}
+                  aria-expanded={showAllEquipment}
+                  className="t-btn inline-flex h-9 items-center rounded-full border border-dashed border-app-line-strong px-3.5 text-xs font-semibold text-app-accent"
+                >
+                  {showAllEquipment ? '收合' : `更多 +${equipmentChips.hiddenCount}`}
+                </button>
+              )}
             </div>
           </div>
 
@@ -403,6 +479,113 @@ export function ExerciseFormModal({
                     {u}
                   </button>
                 ))}
+              </div>
+            )}
+          </div>
+
+          {/* 重量級距（選填） */}
+          <div>
+            <label className="mb-1.5 block text-xs font-semibold text-app-muted">
+              重量級距（選填）
+            </label>
+            <div className="grid grid-cols-3 gap-1 rounded-full bg-app-bg p-1">
+              {(
+                [
+                  ['auto', '自動'],
+                  ['step', '固定級距'],
+                  ['list', '自訂刻度'],
+                ] as const
+              ).map(([mode, label]) => (
+                <button
+                  key={mode}
+                  type="button"
+                  onClick={() => {
+                    setScaleMode(mode);
+                    if (mode === 'step' && !stepInput) {
+                      setStepInput(String(getUnitStep(defaultUnit, equipment)));
+                    }
+                  }}
+                  className={`t-btn h-8 rounded-full text-xs font-semibold ${
+                    scaleMode === mode
+                      ? 'bg-app-surface text-app-ink shadow-ios-sm'
+                      : 'text-app-muted hover:text-app-ink'
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+
+            {scaleMode === 'auto' && (
+              <p className="mt-1.5 px-1 text-xs text-app-muted">
+                依單位與器材類型自動決定：每格{' '}
+                <span className="font-semibold tabular-nums text-app-ink">
+                  {getUnitStep(defaultUnit, equipment)} {defaultUnit}
+                </span>
+              </p>
+            )}
+
+            {scaleMode === 'step' && (
+              <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                {[1, 2.5, 5, 10, 15].map((n) => (
+                  <button
+                    key={n}
+                    type="button"
+                    onClick={() => setStepInput(String(n))}
+                    className={`t-btn inline-flex h-9 items-center rounded-full px-3.5 text-xs font-semibold tabular-nums ${
+                      Number(stepInput) === n
+                        ? 'bg-app-ink text-app-bg'
+                        : 'bg-app-bg text-app-muted hover:text-app-ink'
+                    }`}
+                  >
+                    {n}
+                  </button>
+                ))}
+                <div className="flex h-9 items-center gap-1 rounded-full bg-app-bg pl-3.5 pr-3">
+                  <input
+                    type="number"
+                    inputMode="decimal"
+                    step="any"
+                    value={stepInput}
+                    onChange={(e) => setStepInput(e.target.value)}
+                    placeholder="其他"
+                    aria-label="自訂每格級距"
+                    className="w-14 bg-transparent text-xs font-semibold tabular-nums text-app-ink outline-none placeholder:text-app-muted"
+                  />
+                  <span className="text-xs text-app-muted">{defaultUnit}</span>
+                </div>
+              </div>
+            )}
+
+            {scaleMode === 'list' && (
+              <div className="mt-2">
+                <input
+                  type="text"
+                  inputMode="decimal"
+                  value={listInput}
+                  onChange={(e) => setListInput(e.target.value)}
+                  placeholder="例如：9, 14, 20, 27, 34"
+                  aria-label="自訂刻度數值"
+                  className="h-11 w-full rounded-panel bg-app-bg px-3.5 text-sm tabular-nums text-app-ink placeholder:text-app-muted outline-none focus:ring-2 focus:ring-app-accent/40"
+                />
+                <p className="mt-1.5 px-1 text-xs text-app-muted">
+                  適合配重片不等距的機台，用逗號或空白分隔，會自動由小到大排序。
+                </p>
+                {parseCustomWeightValues(listInput).length > 0 && (
+                  <div className="no-scrollbar mt-1.5 flex gap-1 overflow-x-auto">
+                    {parseCustomWeightValues(listInput).map((v) => (
+                      <span
+                        key={v}
+                        className="shrink-0 rounded-full bg-app-bg px-2.5 py-0.5 text-xs font-semibold tabular-nums text-app-ink"
+                      >
+                        {v}
+                      </span>
+                    ))}
+                    <span className="shrink-0 self-center px-1 text-xs text-app-muted">
+                      {defaultUnit}
+                    </span>
+                  </div>
+                )}
               </div>
             )}
           </div>

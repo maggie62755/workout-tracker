@@ -5,8 +5,6 @@ import {
   ChevronLeft,
   ChevronRight,
   History,
-  Minus,
-  Plus,
   Timer,
   Trash2,
   X,
@@ -14,10 +12,8 @@ import {
 import type { AppSettings, Exercise, WorkoutLog } from '../types';
 import {
   formatWeight,
-  getAdjacentWeights,
-  getDefaultWeight,
-  getUnitStep,
-  REPS_QUICK_OPTIONS,
+  getEffectiveScale,
+  getScaleDefaultWeight,
   REST_TIMER_PRESETS,
   WEIGHT_UNITS,
 } from '../constants';
@@ -29,6 +25,7 @@ import {
 } from '../utils/date';
 import { ExerciseImage } from './ExerciseImage';
 import { CalendarPopover } from './CalendarPopover';
+import { WeightRepsPicker } from './WeightRepsPicker';
 
 interface QuickLogModalProps {
   exercise: Exercise;
@@ -91,7 +88,13 @@ export function QuickLogModal({
   const [weight, setWeight] = useState<string>(
     latestRef
       ? String(latestRef.weight)
-      : String(getDefaultWeight(initialUnit, exercise.equipment))
+      : String(
+          getScaleDefaultWeight(
+            getEffectiveScale(exercise, initialUnit),
+            initialUnit,
+            exercise.equipment
+          )
+        )
   );
   const [unit, setUnit] = useState<string>(initialUnit);
   const [customUnitMode, setCustomUnitMode] = useState(
@@ -110,24 +113,8 @@ export function QuickLogModal({
     return set;
   }, [exerciseLogs]);
 
-  const step = getUnitStep(unit, exercise.equipment);
-  const quickWeights = getAdjacentWeights(
-    parseFloat(weight),
-    unit,
-    exercise.equipment
-  );
+  const scale = getEffectiveScale(exercise, unit);
   const nextSetNo = todayLogs.length + 1;
-
-  const adjustWeight = (delta: number) => {
-    const curr = parseFloat(weight) || 0;
-    const next = Math.max(0, Math.round((curr + delta) * 100) / 100);
-    setWeight(String(next));
-  };
-
-  const adjustReps = (delta: number) => {
-    const curr = parseInt(reps, 10) || 0;
-    setReps(String(Math.max(1, curr + delta)));
-  };
 
   const handleSubmit = async (e?: React.FormEvent) => {
     e?.preventDefault();
@@ -338,7 +325,13 @@ export function QuickLogModal({
                         setWeight(
                           sameUnitRef
                             ? String(sameUnitRef.weight)
-                            : String(getDefaultWeight(u, exercise.equipment))
+                            : String(
+                                getScaleDefaultWeight(
+                                  getEffectiveScale(exercise, u),
+                                  u,
+                                  exercise.equipment
+                                )
+                              )
                         );
                       }
                     }}
@@ -355,116 +348,15 @@ export function QuickLogModal({
             )}
           </div>
 
-          {/* 左右兩欄重量 & 次數 */}
-          <div className="grid grid-cols-2 gap-2.5">
-            {/* 重量 */}
-            <div className="rounded-panel bg-app-bg p-2.5">
-              <div className="mb-1.5 text-center text-xs font-medium text-app-muted">
-                重量（{unit || '單位'}）
-              </div>
-              <div className="flex items-center justify-between gap-1">
-                <button
-                  type="button"
-                  onClick={() => adjustWeight(-step)}
-                  className="t-btn flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-app-surface text-app-ink shadow-ios-sm"
-                  aria-label="減少重量"
-                >
-                  <Minus className="h-4 w-4" />
-                </button>
-                <input
-                  type="number"
-                  inputMode="decimal"
-                  step="any"
-                  value={weight}
-                  onChange={(e) => setWeight(e.target.value)}
-                  aria-label="重量數值"
-                  className="w-full bg-transparent text-center tabular-nums text-2xl font-bold text-app-ink outline-none"
-                />
-                <button
-                  type="button"
-                  onClick={() => adjustWeight(step)}
-                  className="t-btn flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-app-surface text-app-ink shadow-ios-sm"
-                  aria-label="增加重量"
-                >
-                  <Plus className="h-4 w-4" />
-                </button>
-              </div>
-              <div className="mt-1.5 flex justify-center gap-1">
-                {quickWeights.map((preset) => {
-                  const isSelected = Number(weight) === preset && weight !== '';
-                  const label =
-                    unit === '徒手'
-                      ? preset === 0
-                        ? '徒手'
-                        : `+${preset}`
-                      : String(preset);
-                  return (
-                    <button
-                      key={preset}
-                      type="button"
-                      onClick={() => setWeight(String(preset))}
-                      className={`rounded-full px-2 py-0.5 text-xs font-semibold tabular-nums ${
-                        isSelected
-                          ? 'bg-app-ink text-app-bg'
-                          : 'bg-app-surface text-app-muted'
-                      }`}
-                    >
-                      {label}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            {/* 次數 */}
-            <div className="rounded-panel bg-app-bg p-2.5">
-              <div className="mb-1.5 text-center text-xs font-medium text-app-muted">
-                {unit === '分鐘' ? '組數 / 次' : '次數（Reps）'}
-              </div>
-              <div className="flex items-center justify-between gap-1">
-                <button
-                  type="button"
-                  onClick={() => adjustReps(-1)}
-                  className="t-btn flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-app-surface text-app-ink shadow-ios-sm"
-                  aria-label="減少次數"
-                >
-                  <Minus className="h-4 w-4" />
-                </button>
-                <input
-                  type="number"
-                  inputMode="numeric"
-                  value={reps}
-                  onChange={(e) => setReps(e.target.value)}
-                  aria-label="次數"
-                  className="w-full bg-transparent text-center tabular-nums text-2xl font-bold text-app-ink outline-none"
-                />
-                <button
-                  type="button"
-                  onClick={() => adjustReps(1)}
-                  className="t-btn flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-app-surface text-app-ink shadow-ios-sm"
-                  aria-label="增加次數"
-                >
-                  <Plus className="h-4 w-4" />
-                </button>
-              </div>
-              <div className="mt-1.5 flex justify-center gap-1">
-                {REPS_QUICK_OPTIONS.map((preset) => (
-                  <button
-                    key={preset}
-                    type="button"
-                    onClick={() => setReps(String(preset))}
-                    className={`rounded-full px-2 py-0.5 text-xs font-semibold tabular-nums ${
-                      reps === String(preset)
-                        ? 'bg-app-ink text-app-bg'
-                        : 'bg-app-surface text-app-muted'
-                    }`}
-                  >
-                    {preset}
-                  </button>
-                ))}
-              </div>
-            </div>
-          </div>
+          <WeightRepsPicker
+            weight={weight}
+            onWeightChange={setWeight}
+            reps={reps}
+            onRepsChange={setReps}
+            unit={unit}
+            equipment={exercise.equipment}
+            scale={scale}
+          />
 
           {/* 備註 */}
           <input

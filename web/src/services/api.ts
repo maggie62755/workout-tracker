@@ -104,6 +104,7 @@ function normalizeExercises(rawList: Partial<Exercise>[]): Exercise[] {
       notes: String(ex.notes || ''),
       created_at: String(ex.created_at || new Date().toISOString()),
       active: ex.active !== false,
+      weight_scale: String(ex.weight_scale || ''),
     };
   });
 }
@@ -361,7 +362,10 @@ export async function fetchBootstrap(settings: AppSettings): Promise<{
     action: 'bootstrap',
   });
   return {
-    exercises: res.exercises || [],
+    exercises: (res.exercises || []).map((ex) => ({
+      ...ex,
+      weight_scale: String(ex.weight_scale ?? ''),
+    })),
     logs: res.logs || [],
     mode: 'cloud',
   };
@@ -374,6 +378,7 @@ export async function createExercise(
     muscle_group: string;
     equipment: string;
     default_unit: string;
+    weight_scale?: string;
     notes: string;
     photo_base64?: string;
   }
@@ -391,6 +396,7 @@ export async function createExercise(
       notes: input.notes.trim(),
       created_at: new Date().toISOString(),
       active: true,
+      weight_scale: input.weight_scale || '',
     };
     await idbWriteExercises([newEx, ...exercises]);
     return newEx;
@@ -411,6 +417,7 @@ export async function updateExercise(
     muscle_group: string;
     equipment: string;
     default_unit: string;
+    weight_scale?: string;
     notes: string;
     photo_base64?: string;
   }
@@ -426,6 +433,8 @@ export async function updateExercise(
         equipment: input.equipment,
         default_unit: input.default_unit,
         notes: input.notes.trim(),
+        weight_scale:
+          input.weight_scale !== undefined ? input.weight_scale : ex.weight_scale || '',
         photo_url: input.photo_base64 ? input.photo_base64 : ex.photo_url,
       };
     });

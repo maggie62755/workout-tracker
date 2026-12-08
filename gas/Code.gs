@@ -60,6 +60,7 @@ const EXERCISE_HEADERS = [
   'created_at',
   'active',
   'equipment',
+  'weight_scale',
 ];
 
 const LOG_HEADERS = [
@@ -95,7 +96,7 @@ function onOpen() {
 function setupProject() {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
 
-  ensureSheet_(ss, CONFIG.SHEETS.EXERCISES, EXERCISE_HEADERS, [110, 180, 100, 100, 260, 260, 220, 170, 80, 110]);
+  ensureSheet_(ss, CONFIG.SHEETS.EXERCISES, EXERCISE_HEADERS, [110, 180, 100, 100, 260, 260, 220, 170, 80, 110, 160]);
   ensureSheet_(ss, CONFIG.SHEETS.LOGS, LOG_HEADERS, [130, 110, 170, 110, 180, 70, 80, 70, 70, 220]);
 
   const folder = getOrCreatePhotoFolder_();
@@ -363,6 +364,7 @@ function getExercises_(includeInactive) {
 
     rowObj.active = isActive;
     rowObj.equipment = String(rowObj.equipment || '').trim();
+    rowObj.weight_scale = String(rowObj.weight_scale || '').trim();
     if (rowObj.photo_file_id) {
       rowObj.photo_url = CONFIG.PHOTO_PUBLIC ? (rowObj.photo_url || buildThumbnailUrl_(rowObj.photo_file_id)) : '';
     }
@@ -380,6 +382,8 @@ function addExercise_(payload) {
   const equipment = String(payload.equipment || '固定式機械').trim();
   const defaultUnit = String(payload.default_unit || 'kg').trim();
   const notes = String(payload.notes || '').trim();
+  // 重量級距：'' 自動 / 'step:5' 固定級距 / 'list:9,14,20' 自訂刻度（含前綴，避免試算表誤轉成數字）
+  const weightScale = String(payload.weight_scale || '').trim();
 
   const sheet = getSheet_(CONFIG.SHEETS.EXERCISES, EXERCISE_HEADERS);
   const exerciseId = 'ex_' + Utilities.formatDate(new Date(), CONFIG.TIMEZONE, 'yyyyMMddHHmmss') + '_' + randomCode_(3);
@@ -409,6 +413,7 @@ function addExercise_(payload) {
     created_at: createdAt,
     active: true,
     equipment: equipment,
+    weight_scale: weightScale,
   };
 
   sheet.appendRow(EXERCISE_HEADERS.map(function (h) { return record[h]; }));
@@ -430,6 +435,8 @@ function updateExercise_(payload) {
     if (payload.equipment !== undefined) rowObj.equipment = String(payload.equipment).trim();
     if (payload.default_unit !== undefined) rowObj.default_unit = String(payload.default_unit).trim();
     if (payload.notes !== undefined) rowObj.notes = String(payload.notes).trim();
+    if (payload.weight_scale !== undefined) rowObj.weight_scale = String(payload.weight_scale).trim();
+    rowObj.weight_scale = String(rowObj.weight_scale || '');
 
     if (payload.photo_base64) {
       const uploaded = savePhotoToDrive_(
