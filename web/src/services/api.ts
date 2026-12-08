@@ -2,7 +2,9 @@ import type { AppSettings, Exercise, WorkoutLog } from '../types';
 import { getTodayStr, shiftDateStr } from '../utils/date';
 import { createDemoEquipmentSvg } from '../utils/image';
 import {
+  idbGetValue,
   idbReadAll,
+  idbSetValue,
   idbWriteAll,
   idbWriteExercises,
   idbWriteLogs,
@@ -536,21 +538,89 @@ export async function removeLog(settings: AppSettings, logId: string): Promise<v
   await gasPost(settings, { action: 'deleteLog', log_id: logId });
 }
 
+/* ============================================================================
+ * 雲端資料快取：開啟 App 時先秒開上次的資料，背景再跟 Google Sheets 同步
+ * ==========================================================================*/
+
+const CLOUD_CACHE_KEY = 'cloud_cache_v1';
+
+interface CloudCache {
+  apiUrl: string;
+  exercises: Exercise[];
+  logs: WorkoutLog[];
+  savedAt: string;
+}
+
+export async function readCloudCache(
+  settings: AppSettings
+): Promise<{ exercises: Exercise[]; logs: WorkoutLog[] } | null> {
+  const cache = await idbGetValue<CloudCache>(CLOUD_CACHE_KEY);
+  if (!cache || cache.apiUrl !== settings.apiUrl.trim()) return null;
+  if (!Array.isArray(cache.exercises) || !Array.isArray(cache.logs)) return null;
+  return { exercises: cache.exercises, logs: cache.logs };
+}
+
+export async function writeCloudCache(
+  settings: AppSettings,
+  exercises: Exercise[],
+  logs: WorkoutLog[]
+): Promise<void> {
+  await idbSetValue<CloudCache>(CLOUD_CACHE_KEY, {
+    apiUrl: settings.apiUrl.trim(),
+    exercises,
+    logs,
+    savedAt: new Date().toISOString(),
+  });
+}
+
+/* ============================================================================
+ * 私人照片快取：記憶體 + IndexedDB，同一張照片只下載一次
+ * ==========================================================================*/
+
+const PHOTO_CACHE_PREFIX = 'photo:';
 const privatePhotoCache = new Map<string, string>();
+const privatePhotoInflight = new Map<string, Promise<string>>();
+
+export async function cachePrivatePhoto(fileId: string, dataUrl: string): Promise<void> {
+  if (!fileId || !dataUrl) return;
+  privatePhotoCache.set(fileId, dataUrl);
+  await idbSetValue(PHOTO_CACHE_PREFIX + fileId, dataUrl);
+}
+
+export function getCachedPrivatePhotoSync(fileId: string): string {
+  return privatePhotoCache.get(fileId) || '';
+}
 
 export async function fetchPrivatePhoto(
   settings: AppSettings,
   fileId: string
 ): Promise<string> {
-  if (privatePhotoCache.has(fileId)) {
-    return privatePhotoCache.get(fileId)!;
+  const mem = privatePhotoCache.get(fileId);
+  if (mem) return mem;
+
+  const inflight = privatePhotoInflight.get(fileId);
+  if (inflight) return inflight;
+
+  const task = (async () => {
+    const stored = await idbGetValue<string>(PHOTO_CACHE_PREFIX + fileId);
+    if (stored) {
+      privatePhotoCache.set(fileId, stored);
+      return stored;
+    }
+    const res = await gasGet<{ dataUrl: string }>(settings, {
+      action: 'photo',
+      file_id: fileId,
+    });
+    await cachePrivatePhoto(fileId, res.dataUrl);
+    return res.dataUrl;
+  })();
+
+  privatePhotoInflight.set(fileId, task);
+  try {
+    return await task;
+  } finally {
+    privatePhotoInflight.delete(fileId);
   }
-  const res = await gasGet<{ dataUrl: string }>(settings, {
-    action: 'photo',
-    file_id: fileId,
-  });
-  privatePhotoCache.set(fileId, res.dataUrl);
-  return res.dataUrl;
 }
 
 export async function resetLocalDemoData(): Promise<void> {

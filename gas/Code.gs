@@ -420,12 +420,10 @@ function updateExercise_(payload) {
   if (!exerciseId) throw new Error('缺少 exercise_id');
 
   const sheet = getSheet_(CONFIG.SHEETS.EXERCISES, EXERCISE_HEADERS);
-  const values = sheet.getDataRange().getValues();
-  const headers = values[0];
+  const found = findRowById_(sheet, 'exercise_id', exerciseId);
 
-  for (let i = 1; i < values.length; i++) {
-    const rowObj = rowToObject_(headers, values[i]);
-    if (String(rowObj.exercise_id) !== exerciseId) continue;
+  if (found) {
+    const rowObj = rowToObject_(found.headers, found.values);
 
     if (payload.name !== undefined) rowObj.name = String(payload.name).trim();
     if (payload.muscle_group !== undefined) rowObj.muscle_group = String(payload.muscle_group).trim();
@@ -444,7 +442,7 @@ function updateExercise_(payload) {
     }
 
     const updatedRow = EXERCISE_HEADERS.map(function (h) { return rowObj[h]; });
-    sheet.getRange(i + 1, 1, 1, EXERCISE_HEADERS.length).setValues([updatedRow]);
+    sheet.getRange(found.row, 1, 1, EXERCISE_HEADERS.length).setValues([updatedRow]);
     return rowObj;
   }
 
@@ -455,19 +453,12 @@ function deleteExercise_(exerciseId) {
   if (!exerciseId) throw new Error('缺少 exercise_id');
 
   const sheet = getSheet_(CONFIG.SHEETS.EXERCISES, EXERCISE_HEADERS);
-  const values = sheet.getDataRange().getValues();
-  const headers = values[0];
-  const idIdx = headers.indexOf('exercise_id');
-  const activeIdx = headers.indexOf('active');
-
-  for (let i = 1; i < values.length; i++) {
-    if (String(values[i][idIdx]) === String(exerciseId)) {
-      // 軟刪除：保留歷史訓練紀錄參照
-      sheet.getRange(i + 1, activeIdx + 1).setValue(false);
-      return true;
-    }
-  }
-  return false;
+  const found = findRowById_(sheet, 'exercise_id', exerciseId);
+  if (!found) return false;
+  const activeIdx = found.headers.indexOf('active');
+  // 軟刪除：保留歷史訓練紀錄參照
+  sheet.getRange(found.row, activeIdx + 1).setValue(false);
+  return true;
 }
 
 /* ============================================================================
@@ -514,7 +505,23 @@ function addLogs_(payload) {
   const exercises = getExercises_(true);
   const items = Array.isArray(payload.sets) && payload.sets.length > 0 ? payload.sets : [payload];
 
-  const existingLogs = getLogs_({ limit: 5000 });
+  // 效能優化：只有需要自動計算組數時才讀取，而且只讀 date / exercise_id 兩欄
+  let existingLogs = null;
+  function getExistingLogs() {
+    if (existingLogs) return existingLogs;
+    existingLogs = [];
+    const lastRow = sheet.getLastRow();
+    if (lastRow <= 1) return existingLogs;
+    const headers = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0];
+    const dateIdx = headers.indexOf('date');
+    const exIdx = headers.indexOf('exercise_id');
+    const dates = sheet.getRange(2, dateIdx + 1, lastRow - 1, 1).getValues();
+    const exIds = sheet.getRange(2, exIdx + 1, lastRow - 1, 1).getValues();
+    for (let r = 0; r < dates.length; r++) {
+      existingLogs.push({ date: formatDateCell_(dates[r][0]), exercise_id: String(exIds[r][0]) });
+    }
+    return existingLogs;
+  }
   const createdLogs = [];
   const rowsToAppend = [];
 
@@ -543,7 +550,7 @@ function addLogs_(payload) {
     // 若未傳 set_no，自動計算該日期該動作的下一組
     let setNo = Number(item.set_no);
     if (!setNo || isNaN(setNo)) {
-      const sameDayCount = existingLogs.filter(function (l) {
+      const sameDayCount = getExistingLogs().filter(function (l) {
         return l.date === date && l.exercise_id === exerciseId;
       }).length + createdLogs.filter(function (l) {
         return l.date === date && l.exercise_id === exerciseId;
@@ -589,12 +596,10 @@ function updateLog_(payload) {
   if (!logId) throw new Error('缺少 log_id');
 
   const sheet = getSheet_(CONFIG.SHEETS.LOGS, LOG_HEADERS);
-  const values = sheet.getDataRange().getValues();
-  const headers = values[0];
+  const found = findRowById_(sheet, 'log_id', logId);
 
-  for (let i = 1; i < values.length; i++) {
-    const rowObj = rowToObject_(headers, values[i]);
-    if (String(rowObj.log_id) !== logId) continue;
+  if (found) {
+    const rowObj = rowToObject_(found.headers, found.values);
 
     rowObj.date = payload.date !== undefined ? formatDateInput_(payload.date) : formatDateCell_(rowObj.date);
     if (payload.weight !== undefined) {
@@ -609,7 +614,8 @@ function updateLog_(payload) {
     if (payload.notes !== undefined) rowObj.notes = String(payload.notes).trim();
 
     const updatedRow = LOG_HEADERS.map(function (h) { return rowObj[h]; });
-    sheet.getRange(i + 1, 1, 1, LOG_HEADERS.length).setValues([updatedRow]);
+    sheet.getRange(found.row, 1, 1, LOG_HEADERS.length).setValues([updatedRow]);
+    rowObj.set_no = Number(rowObj.set_no) || 1;
     return rowObj;
   }
 
@@ -620,17 +626,10 @@ function deleteLog_(logId) {
   if (!logId) throw new Error('缺少 log_id');
 
   const sheet = getSheet_(CONFIG.SHEETS.LOGS, LOG_HEADERS);
-  const values = sheet.getDataRange().getValues();
-  const headers = values[0];
-  const idIdx = headers.indexOf('log_id');
-
-  for (let i = 1; i < values.length; i++) {
-    if (String(values[i][idIdx]) === String(logId)) {
-      sheet.deleteRow(i + 1);
-      return true;
-    }
-  }
-  return false;
+  const found = findRowById_(sheet, 'log_id', logId);
+  if (!found) return false;
+  sheet.deleteRow(found.row);
+  return true;
 }
 
 /* ============================================================================
@@ -847,7 +846,41 @@ function ensureSheet_(ss, name, headers, widths) {
 
 function getSheet_(name, headers) {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
-  return ensureSheet_(ss, name, headers);
+  // 效能優化：表頭檢查 6 小時內只做一次，避免每個請求都多讀一次表頭
+  const cache = CacheService.getScriptCache();
+  const cacheKey = 'hdr_ok_' + name + '_' + headers.length;
+  if (cache.get(cacheKey)) {
+    const existing = ss.getSheetByName(name);
+    if (existing) return existing;
+  }
+  const sheet = ensureSheet_(ss, name, headers);
+  cache.put(cacheKey, '1', 21600);
+  return sheet;
+}
+
+/**
+ * 效能優化：只掃描 ID 欄位找到目標列，不讀整張表
+ * 回傳 { row: 試算表列號(1-based), headers, values: 該列資料 } 或 null
+ */
+function findRowById_(sheet, idHeader, id) {
+  const lastRow = sheet.getLastRow();
+  const lastCol = sheet.getLastColumn();
+  if (lastRow <= 1 || !id) return null;
+  const headers = sheet.getRange(1, 1, 1, lastCol).getValues()[0];
+  const idIdx = headers.indexOf(idHeader);
+  if (idIdx === -1) return null;
+  const cell = sheet
+    .getRange(2, idIdx + 1, lastRow - 1, 1)
+    .createTextFinder(String(id))
+    .matchEntireCell(true)
+    .findNext();
+  if (!cell) return null;
+  const row = cell.getRow();
+  return {
+    row: row,
+    headers: headers,
+    values: sheet.getRange(row, 1, 1, lastCol).getValues()[0],
+  };
 }
 
 function rowToObject_(headers, row) {

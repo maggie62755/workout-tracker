@@ -1,7 +1,11 @@
 import { useEffect, useState } from 'react';
 import { Dumbbell } from 'lucide-react';
 import type { AppSettings, Exercise } from '../types';
-import { fetchPrivatePhoto, isCloudConfigured } from '../services/api';
+import {
+  fetchPrivatePhoto,
+  getCachedPrivatePhotoSync,
+  isCloudConfigured,
+} from '../services/api';
 
 interface ExerciseImageProps {
   exercise: Exercise;
@@ -10,19 +14,23 @@ interface ExerciseImageProps {
 }
 
 export function ExerciseImage({ exercise, settings, className = '' }: ExerciseImageProps) {
-  const [src, setSrc] = useState<string>(exercise.photo_url || '');
+  const cachedSrc = exercise.photo_file_id ? getCachedPrivatePhotoSync(exercise.photo_file_id) : '';
+  const [src, setSrc] = useState<string>(cachedSrc || exercise.photo_url || '');
   const [failed, setFailed] = useState(false);
 
   useEffect(() => {
     setFailed(false);
-    setSrc(exercise.photo_url || '');
+    const memCached = exercise.photo_file_id
+      ? getCachedPrivatePhotoSync(exercise.photo_file_id)
+      : '';
+    setSrc(memCached || exercise.photo_url || '');
 
     const shouldUseProxy =
       isCloudConfigured(settings) &&
       Boolean(exercise.photo_file_id) &&
       (settings.usePrivatePhotoProxy || !exercise.photo_url);
 
-    if (shouldUseProxy) {
+    if (shouldUseProxy && !memCached) {
       let cancelled = false;
       fetchPrivatePhoto(settings, exercise.photo_file_id)
         .then((dataUrl) => {

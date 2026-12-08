@@ -8,7 +8,20 @@ const KEY_EXERCISES = 'exercises';
 const KEY_LOGS = 'logs';
 const KEY_INITIALIZED = 'initialized';
 
+let dbPromise: Promise<IDBDatabase> | null = null;
+
+// 重複使用同一個連線，避免每次讀寫都重新開啟資料庫
 function openDb(): Promise<IDBDatabase> {
+  if (!dbPromise) {
+    dbPromise = openDbOnce().catch((err) => {
+      dbPromise = null;
+      throw err;
+    });
+  }
+  return dbPromise;
+}
+
+function openDbOnce(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
     if (typeof indexedDB === 'undefined') {
       reject(new Error('此瀏覽器不支援 IndexedDB'));
@@ -92,4 +105,24 @@ export async function idbWriteAll(
     tx.oncomplete = () => resolve();
     tx.onerror = () => reject(tx.error);
   });
+}
+
+/* ============================================================================
+ * 通用 key-value 快取（雲端資料快取、私人照片快取）
+ * ==========================================================================*/
+
+export async function idbGetValue<T>(key: string): Promise<T | undefined> {
+  try {
+    return await idbGet<T>(key);
+  } catch {
+    return undefined;
+  }
+}
+
+export async function idbSetValue<T>(key: string, value: T): Promise<void> {
+  try {
+    await idbSet(key, value);
+  } catch {
+    // 快取寫入失敗不影響主流程
+  }
 }
